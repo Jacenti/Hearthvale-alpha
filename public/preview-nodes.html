@@ -1,0 +1,74 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Hearthvale: tree, rock and node sprites</title>
+<style>
+  body { background: #1b1612; color: #e8dcc0; font: 14px sans-serif; margin: 16px; }
+  h2 { font-size: 15px; margin: 18px 0 6px; }
+  .row { display: flex; flex-wrap: wrap; gap: 10px; align-items: flex-end; }
+  canvas { image-rendering: pixelated; border: 1px solid #3a2e24; }
+  label { font-size: 12px; opacity: 0.8; }
+</style>
+</head>
+<body>
+<p>Each sprite is drawn at 2 screen pixels per world pixel (1 per detail pixel), on its area's ground, with a 16 px tile grid
+and a little 16x24 figure for scale. <label><input type="checkbox" id="empty"> show stumps, emptied rocks and picked glowcaps</label></p>
+<div id="out"></div>
+<script type="module">
+import { makeTree, makeStump, makeRock, makeGlowcap, drawSpot } from '/art-nodes.js';
+const Z = 2;
+const GROUND = { grass: '#468a32', snow: '#cad8e8', ash: '#4a3c36', dirt: '#78624a', deep: '#262c3a', water: '#2a64a4' };
+const out = document.getElementById('out');
+function tile(sprite, ground, w = 112, h = 120, anchorY = 100) {
+  const c = document.createElement('canvas');
+  c.width = w * Z; c.height = h * Z;
+  const ctx = c.getContext('2d');
+  ctx.imageSmoothingEnabled = false;
+  ctx.scale(Z, Z);
+  ctx.fillStyle = GROUND[ground]; ctx.fillRect(0, 0, w, h);
+  ctx.fillStyle = 'rgba(0,0,0,0.12)';
+  for (let x = 0; x < w; x += 16) ctx.fillRect(x, 0, 0.34, h);
+  for (let y = 0; y < h; y += 16) ctx.fillRect(0, y, w, 0.34);
+  const bx = Math.floor(w / 2 / 16) * 16 + 8, by = Math.floor(anchorY / 16) * 16 + 14;
+  ctx.fillStyle = 'rgba(255,220,120,0.25)'; ctx.fillRect(bx - 8, by - 14, 16, 16);   // the object's own tile
+  const img = sprite.img;
+  ctx.drawImage(img, bx - sprite.ax, by - sprite.ay, img.hd ? img.width / 2 : img.width, img.hd ? img.height / 2 : img.height);
+  ctx.fillStyle = '#c84a2a'; ctx.fillRect(bx + 18, by - 24, 8, 24);   // a figure, for scale
+  return c;
+}
+function section(title, items) {
+  const h = document.createElement('h2'); h.textContent = title; out.appendChild(h);
+  const row = document.createElement('div'); row.className = 'row'; out.appendChild(row);
+  for (const c of items) row.appendChild(c);
+}
+function draw() {
+  out.innerHTML = '';
+  const empty = document.getElementById('empty').checked;
+  const t0 = performance.now();
+  for (const [type, ground] of [['tree', 'grass'], ['oak', 'grass'], ['willow', 'grass'], ['pine', 'snow'], ['ashwood', 'ash']]) {
+    section(type, [0, 1, 2, 3].map((v) => empty ? tile(makeStump(type, v), ground, 64, 48, 30) : tile(makeTree(v, type), ground, 160, 140, 120)));
+  }
+  for (const [type, ground] of [['copper', 'dirt'], ['essence', 'dirt'], ['frost', 'snow'], ['ember', 'ash'], ['deepcrystal', 'deep']]) {
+    section(type + ' rock', [0, 1, 2].map((v) => tile(makeRock(type, v, empty), ground, 64, 56, 36)));
+  }
+  section('glowcaps', [0, 1, 2].map((v) => tile(makeGlowcap(v, empty), 'deep', 64, 48, 30)));
+  console.log('built in', Math.round(performance.now() - t0), 'ms');
+  const spots = [0, 1, 2].map(() => { const c = document.createElement('canvas'); c.width = 64 * Z; c.height = 40 * Z; return c; });
+  section('fishing spots', spots);
+  const tick = (now) => {
+    spots.forEach((c, i) => {
+      const ctx = c.getContext('2d');
+      ctx.setTransform(Z, 0, 0, Z, 0, 0);
+      ctx.fillStyle = GROUND.water; ctx.fillRect(0, 0, 64, 40);
+      drawSpot(ctx, { x: 0, y: 0, ph: i * 3.3, key: 'p' + i }, 32, 22, now);
+    });
+    requestAnimationFrame(tick);
+  };
+  requestAnimationFrame(tick);
+}
+document.getElementById('empty').onchange = draw;
+draw();
+</script>
+</body>
+</html>

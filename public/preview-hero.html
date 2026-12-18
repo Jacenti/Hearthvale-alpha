@@ -1,0 +1,53 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>Hero concepts</title>
+<style>body{background:#2a3a24;color:#eee;font:15px sans-serif;margin:12px}h3{margin:8px 0 2px}canvas{image-rendering:pixelated;margin:2px}.row{display:flex;align-items:flex-end;gap:4px}small{color:#cdbf9c}</style></head>
+<body><div id="g"></div>
+<script type="module">
+import { conceptSprite, CONCEPTS, heroSprite } from '/hero.js';
+import { viewOf } from '/shared/facing.js';
+import * as HELD from '/held.js';
+import { BOWS } from '/shared/game.js';
+const NAMES = { k1: '1. Knight (as before: cape, balanced build)', k2: '2. Paladin (broad and strong, short cape, leather shoulder pads)', k3: '3. Swordsman (tall and lean, red scarf, no cape)', k4: '4. Captain (open coat to the knees, shoulder pads)', k5: '5. Young hero (bigger head and eyes, red headband, cape)',  knight: 'A. Knight (front-facing, clean cel shading, cape)', chibi: 'B. Storybook (big head, big eyes, cute)', wanderer: 'C. Wanderer (side view, long coat and scarf, cel shading)', heroic: 'D. Current hero (for comparison)' };
+const outfits = [
+  [0, {}], [41, {}], [18, {}], [12, {}],
+  [9, { head: 'copper_helmet', body: 'copper_platebody', legs: 'copper_platelegs' }],
+  [3, { head: 'rimecrest_helm', body: 'frost_platebody', legs: 'frost_platelegs', cape: 'duskfeather_cloak' }],
+  [9, { head: 'hunter_hood', body: 'hunter_jerkin', legs: 'hunter_chaps' }],
+  [9, { head: 'embercloth_hood', body: 'embercloth_robe', legs: 'embercloth_skirt' }],
+];
+const z = +(new URLSearchParams(location.search).get('z') || 4);
+const g = document.getElementById('g');
+// The live hero turning: down, up, left (mirrored), right; standing then the two steps; one row per outfit
+{
+  const h = document.createElement('h3'); h.textContent = 'Live hero (k1): down, up, left, right — stand, step 1, step 2'; g.append(h);
+  const heldGear = [{}, { weapon: 'copper_sword' }, {}, {}, { weapon: 'frost_sword' }, { weapon: 'wyrmscale_blade' }, { weapon: 'oak_shortbow' }, {}];
+  outfits.forEach(([look, gear], i) => {
+    const row = document.createElement('div'); row.className = 'row'; g.append(row);
+    for (const dir of ['down', 'up', 'left', 'right']) {
+      for (const fr of [0, 1, 2]) {
+        const img = heroSprite(look, fr, gear, i === 2 ? 'dye_crimson' : null, 'k1', dir);
+        const c = document.createElement('canvas'); c.width = 24 * z; c.height = img.height / 2 * z + 4 * z;
+        const x = c.getContext('2d'); x.imageSmoothingEnabled = false; x.scale(z, z);
+        const v = viewOf(dir), bx = 12, by = img.height / 2;
+        if (v.mirror) { x.save(); x.translate(bx + 8, 0); x.scale(-1, 1); x.drawImage(img, 0, 0, 16, img.height / 2); x.restore(); }
+        else x.drawImage(img, bx - 8, 0, 16, img.height / 2);
+        const hand = { x: (v.mirror ? -img.hand.x : img.hand.x) * v.f, y: img.hand.y, f: v.f };
+        const p = { face: v.f, gear: { ...gear, ...heldGear[i] } };
+        if (BOWS[p.gear.weapon]) HELD.drawBow(x, p, bx, by, false, hand);
+        else if (p.gear.weapon) HELD.drawSword(x, p, bx, by, hand);
+        row.append(c);
+      }
+      const sp = document.createElement('span'); sp.style.width = '10px'; row.append(sp);
+    }
+  });
+}
+for (const name of ['k1', 'k2', 'k3', 'k4', 'k5']) {
+  const h = document.createElement('h3'); h.textContent = NAMES[name] || name; g.append(h);
+  const row = document.createElement('div'); row.className = 'row'; g.append(row);
+  const put = (img, zz) => { const c = document.createElement('canvas'); c.width = img.width / 2 * zz; c.height = img.height / 2 * zz; const x = c.getContext('2d'); x.imageSmoothingEnabled = false; x.drawImage(img, 0, 0, c.width, c.height); row.append(c); return c; };
+  for (const [look, gear] of outfits) put(conceptSprite(name, look, 0, gear), z);
+  // walking, animated
+  const walk = put(conceptSprite(name, 0, 0, {}), z);
+  let f = 0; setInterval(() => { f = (f + 1) % 4; const img = conceptSprite(name, 0, [0, 1, 0, 2][f], {}); const x = walk.getContext('2d'); x.clearRect(0, 0, walk.width, walk.height); x.drawImage(img, 0, 0, walk.width, walk.height); }, 200);
+}
+</script></body></html>

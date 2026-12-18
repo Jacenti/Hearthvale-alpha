@@ -1,0 +1,64 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8"><title>Hearthvale - houses preview</title>
+<style>
+  body { background: #1c1a18; color: #ddd; font: 13px sans-serif; margin: 10px; }
+  canvas { image-rendering: pixelated; display: block; margin: 8px 0; }
+  select, button { font: inherit; }
+</style></head>
+<body>
+<div>Zone <select id="zone"></select> zoom <select id="zoom"><option>1</option><option selected>2</option><option>3</option></select>
+  x <input id="cx" size="3" value="0"> y <input id="cy" size="3" value="0"> (tiles; area of 30x20 tiles)</div>
+<canvas id="view"></canvas>
+<div>Parts</div>
+<canvas id="parts"></canvas>
+<script type="module">
+import { buildMap, ZONES, TILE } from '/shared/map.js';
+import { buildGround, buildScene } from '/render.js';
+import * as H from '/art-houses.js';
+const RES = 2;
+const zs = document.getElementById('zone');
+for (const z of Object.keys(ZONES)) zs.add(new Option(z, z));
+const blit = (ctx, img, x, y) => img.hd ? ctx.drawImage(img, x, y, img.width / 2, img.height / 2) : ctx.drawImage(img, x, y);
+const cache = {};
+function draw() {
+  if (!cache[zs.value]) { const map = buildMap(zs.value); cache[zs.value] = { ground: buildGround(map), scene: buildScene(map) }; }
+  const { ground, scene } = cache[zs.value];
+  const z = +document.getElementById('zoom').value, ox = +document.getElementById('cx').value * TILE, oy = +document.getElementById('cy').value * TILE;
+  const vw = 30 * TILE, vh = 20 * TILE;
+  const c = document.getElementById('view'); c.width = vw * RES; c.height = vh * RES;
+  c.style.width = vw * RES * z / 2 + 'px';
+  const ctx = c.getContext('2d'); ctx.imageSmoothingEnabled = false; ctx.setTransform(RES, 0, 0, RES, 0, 0);
+  ctx.drawImage(ground, -ox, -oy);
+  const items = [...scene.sprites].sort((a, b) => a.sortY - b.sortY);
+  const now = performance.now();
+  for (const s of items) { blit(ctx, s.img, s.x - ox, s.y - oy); if (s.anim) s.anim(ctx, s.x - ox, s.y - oy, now); }
+  ctx.fillStyle = '#fff'; ctx.font = '6px sans-serif';
+  for (const s of scene.signs) ctx.fillText(s.label, s.x - ox - 10, s.y - oy);
+}
+function parts() {
+  const list = [
+    H.makeBuilding({ kind: 'building', style: 'bank', x: 20, y: 6, w: 8, h: 5, door: null, tellers: [1, 6] }),
+    H.makeBuilding({ kind: 'building', style: 'smithy', x: 10, y: 10, w: 6, h: 3, door: null }),
+    H.makeBuilding({ kind: 'building', style: 'cook', x: 32, y: 11, w: 5, h: 4, door: 2 }),
+    H.makeBuilding({ kind: 'building', style: 'house', x: 19, y: 3, w: 9, h: 5, door: null }),
+    ...[[11, 19], [33, 19], [13, 5], [31, 5], [13, 4], [29, 4], [8, 9], [8, 21], [26, 27]].map(([x, y]) => H.makeBuilding({ kind: 'building', style: 'house', x, y, w: 4, h: 3, door: null })),
+    { img: H.makeWell().img }, { img: H.makeSign().img }, H.makeBench({ x: 0, y: 0 }),
+    H.makeStall({ type: 'bakery', x: 0, y: 0 }, false), H.makeStall({ type: 'bakery', x: 0, y: 0 }, true),
+    H.makeStall({ type: 'fishstall', x: 0, y: 0 }, false), H.makeStall({ type: 'fishstall', x: 0, y: 0 }, true),
+    H.makeDoor({ x: 0, y: 0 }), H.makeLantern({ x: 0, y: 0 }),
+  ];
+  const c = document.getElementById('parts'); c.width = 1400; c.height = 900;
+  const ctx = c.getContext('2d'); ctx.imageSmoothingEnabled = false;
+  ctx.fillStyle = '#4a8a3a'; ctx.fillRect(0, 0, c.width, c.height);
+  let x = 4, y = 4, rowH = 0;
+  for (const s of list) {
+    const w = s.img.width, h = s.img.height;
+    if (x + w > c.width) { x = 4; y += rowH + 6; rowH = 0; }
+    ctx.drawImage(s.img, x, y); x += w + 6; rowH = Math.max(rowH, h);
+  }
+}
+zs.onchange = draw; for (const id of ['zoom', 'cx', 'cy']) document.getElementById(id).onchange = draw;
+draw(); parts();
+setInterval(draw, 200);
+</script>
+</body></html>

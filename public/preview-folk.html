@@ -1,0 +1,23 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>Townsfolk preview</title>
+<style>body{background:#3a5a2e;color:#eee;font:14px sans-serif;margin:12px}.row{display:flex;flex-wrap:wrap;gap:10px;align-items:flex-end}figure{margin:0;text-align:center}canvas{image-rendering:pixelated}</style></head>
+<body><div class="row" id="g"></div>
+<script type="module">
+import { makeFolk, makeElder } from '/art-folk.js';
+import { heroSprite } from '/hero.js';
+const z = +(new URLSearchParams(location.search).get('z') || 4);
+const people = [['Hero (Knight)', null], ['Elder Maren', { name: 'Elder Maren' }], ...['Ferryman Ossel', 'Fletcher Rowan', 'Shopkeeper Wenna', 'Fishmonger Brask', 'Merchant', 'Harbourmaster', 'Lamplighter Hask', 'Captain Isolde Brack', 'Lady Vane', 'Pyrekeeper Odran'].map((n) => [n, { name: n, look: 5 }]),
+  ['Sailor', { type: 'sailor', look: 1 }], ['Sailor', { type: 'sailor', look: 4 }], ['Trader', { type: 'merchant', look: 2 }], ['Captain finery', { dress: 'captain', look: 3 }], ['Noble finery', { dress: 'noble', look: 6 }], ['Townsfolk', { look: 7 }], ['Townsfolk', { look: 10 }]];
+const g = document.getElementById('g');
+let now = 0;
+for (const [label, o] of people) {
+  const f = document.createElement('figure'), c = document.createElement('canvas');
+  const img = o ? (o.name === 'Elder Maren' ? makeElder({ ...o, x: 0, y: 0 }) : makeFolk({ ...o, x: 0, y: 0 })) : null;
+  const src = img ? img.img : heroSprite(0, 0, {});
+  c.width = src.width / 2 * z; c.height = src.height / 2 * z;
+  const x = c.getContext('2d'); x.imageSmoothingEnabled = false;
+  const draw = () => { x.clearRect(0, 0, c.width, c.height); x.drawImage(src, 0, 0, c.width, c.height); if (img) { x.save(); x.scale(z, z); img.anim(x, 0, 0, performance.now()); x.restore(); } };
+  draw(); if (img) setInterval(draw, 100);
+  f.append(c); const cap = document.createElement('figcaption'); cap.textContent = label; f.append(cap); g.append(f);
+}
+</script></body></html>

@@ -1,0 +1,73 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8"><title>Held items preview</title>
+<style>body{background:#2a3a2a;color:#ddd;font:13px sans-serif;margin:8px}canvas{image-rendering:pixelated;display:block}</style>
+</head><body>
+<div>Held weapons and tools (stand-in 16x28 hero). Top row faces right, bottom row faces left.</div>
+<canvas id="c"></canvas>
+<script type="module">
+import { drawTool, drawBow, drawSwing, drawSword } from '/held.js';
+const QS = new URLSearchParams(location.search);
+const ZOOM = +QS.get('z') || 3, CELL = 44, ROWH = 46;
+let poses = [
+  ['idle copper', { gear: { weapon: 'copper_sword' } }, 'sword'],
+  ['idle frost', { gear: { weapon: 'frost_sword' } }, 'sword'],
+  ['idle ember', { gear: { weapon: 'ember_sword' } }, 'sword'],
+  ['idle wyrm', { gear: { weapon: 'wyrmscale_blade' } }, 'sword'],
+  ['swing copper', { gear: { weapon: 'copper_sword' } }, 'swing'],
+  ['swing frost', { gear: { weapon: 'frost_sword' } }, 'swing'],
+  ['swing ember', { gear: { weapon: 'ember_sword' } }, 'swing'],
+  ['swing wyrm', { gear: { weapon: 'wyrmscale_blade' } }, 'swing'],
+  ['punch', { gear: {} }, 'swing'],
+  ['oak', { gear: { weapon: 'oak_shortbow' } }, 'bow'],
+  ['willow', { gear: { weapon: 'willow_recurve' } }, 'bow'],
+  ['pine', { gear: { weapon: 'pine_longbow' } }, 'bow'],
+  ['ash', { gear: { weapon: 'ashwood_bow' } }, 'bow'],
+  ['oak drawn', { gear: { weapon: 'oak_shortbow' } }, 'drawn'],
+  ['ash drawn', { gear: { weapon: 'ashwood_bow' } }, 'drawn'],
+  ['oak shot', { gear: { weapon: 'oak_shortbow' } }, 'swing'],
+  ['pine shot', { gear: { weapon: 'pine_longbow' } }, 'swing'],
+  ...[0, 1, 2, 3].map((t) => ['chop t' + t, { gear: {}, doing: { a: 'chop', tier: t } }, 'tool']),
+  ...[0, 1, 2, 3].map((t) => ['mine t' + t, { gear: {}, doing: { a: 'mine', tier: t } }, 'tool']),
+  ['make', { gear: {}, doing: { a: 'make' } }, 'tool'],
+  ['smelt', { gear: {}, doing: { a: 'smelt' } }, 'tool'],
+  ['fish', { gear: {}, doing: { a: 'fish', x: 0, y: 0 } }, 'tool'],
+  ['cook', { gear: {}, doing: { a: 'cook' } }, 'tool'],
+];
+if (QS.get('only')) poses = poses.filter((p) => p[0].includes(QS.get('only')));
+const PER = +QS.get('per') || 9;
+const rows = Math.ceil(poses.length / PER);
+const c = document.getElementById('c'), ctx = c.getContext('2d');
+const W = PER * CELL, H = rows * ROWH * 2;
+c.width = W * 2; c.height = H * 2; c.style.width = W * ZOOM + 'px'; c.style.height = H * ZOOM + 'px';
+function frame(now) {
+  if (QS.get('t')) now = +QS.get('t');
+  ctx.setTransform(2, 0, 0, 2, 0, 0); ctx.imageSmoothingEnabled = false;
+  ctx.fillStyle = '#4a6a3a'; ctx.fillRect(0, 0, W, H);
+  poses.forEach(([name, base, mode], i) => {
+    for (const face of [1, -1]) {
+      const col = i % PER, row = Math.floor(i / PER) * 2 + (face < 0 ? 1 : 0);
+      const x = col * CELL + CELL / 2 + (mode === 'tool' && base.doing.a === 'fish' ? -10 * face : 0), y = row * ROWH + 38;
+      const p = { ...base, face, swingT: now - (now % 900) };
+      if (base.doing?.a === 'fish') {
+        ctx.fillStyle = '#3a6a9a'; ctx.fillRect(x + face * 12 - 6, y - 6, 12, 8);
+        p.doing = { ...base.doing };
+      }
+      ctx.fillStyle = 'rgba(0,0,0,0.25)'; ctx.fillRect(x - 6, y - 1, 12, 2);
+      ctx.fillStyle = '#6a7aa8'; ctx.fillRect(x - 5, y - 20, 10, 20);
+      ctx.fillStyle = '#e2a47a'; ctx.beginPath(); ctx.arc(x + face, y - 24, 4.5, 0, 7); ctx.fill();
+      ctx.fillStyle = '#f6c8a0'; ctx.fillRect(x + 3.8 * face - 1, y - 10.5, 2, 2);
+      // the fishing spot: tile so that its centre (x*16+8 - cam.x) lands beside the hero
+      const cam = { x: -(x + face * 12 - 8), y: -(y - 9) };
+      if (mode === 'sword') drawSword(ctx, p, x, y);
+      else if (mode === 'bow') drawBow(ctx, p, x, y, false);
+      else if (mode === 'drawn') drawBow(ctx, p, x, y, true);
+      else if (mode === 'swing') { if (now - p.swingT < 350) drawSwing(ctx, p, x, y, now); else if (p.gear.weapon?.includes('bow')) drawBow(ctx, p, x, y, false); else if (p.gear.weapon) drawSword(ctx, p, x, y); }
+      else drawTool(ctx, p, x, y, now, cam);
+      if (face > 0) { ctx.fillStyle = '#fff'; ctx.font = '4px sans-serif'; ctx.fillText(name, col * CELL + 1, row * ROWH + 5); }
+    }
+  });
+  requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
+</script>
+</body></html>

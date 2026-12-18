@@ -1,0 +1,47 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>Hero looks</title>
+<style>body{background:#2a3a24;color:#eee;font:14px sans-serif;margin:12px}h3{margin:10px 0 2px}canvas{image-rendering:pixelated}.row{display:flex;flex-wrap:wrap;gap:6px}.cell{display:flex;flex-direction:column;align-items:center;background:#22301e;padding:4px;border-radius:4px}.cell span{font-size:11px;color:#cdbf9c}.v{display:flex}</style></head>
+<body><div id="g"></div>
+<script type="module">
+// Every hair style for both builds, from all four sides (front, back, right, left), plus skins and gear.
+import { heroSprite } from '/hero.js';
+import { viewOf } from '/shared/facing.js';
+import { HAIRSTYLES, SKINS, HAIR_COLOURS, encodeLook } from '/shared/looks.js';
+const z = +(new URLSearchParams(location.search).get('z') || 3);
+const g = document.getElementById('g');
+const only = new URLSearchParams(location.search).get('s')?.split(',').map(Number);   // ?s=2,7 shows just those styles
+function draw(look, dir, gear = {}) {
+  const img = heroSprite(look, 0, gear, null, 'k1', dir), v = viewOf(dir);
+  const c = document.createElement('canvas'); c.width = 20 * z; c.height = (img.height / 2) * z;
+  const x = c.getContext('2d'); x.imageSmoothingEnabled = false; x.scale(z, z);
+  if (v.mirror) { x.translate(18, 0); x.scale(-1, 1); }
+  x.drawImage(img, 2, 0, 16, img.height / 2);
+  return c;
+}
+function cell(row, label, look, gear) {
+  const d = document.createElement('div'); d.className = 'cell';
+  const v = document.createElement('div'); v.className = 'v';
+  for (const dir of ['down', 'up', 'right', 'left']) v.append(draw(look, dir, gear));
+  const s = document.createElement('span'); s.textContent = label;
+  d.append(v, s); row.append(d);
+}
+for (const sex of [0, 1]) {
+  const h = document.createElement('h3'); h.textContent = sex ? 'Women' : 'Men'; g.append(h);
+  const row = document.createElement('div'); row.className = 'row'; g.append(row);
+  HAIRSTYLES.forEach((st, i) => {
+    if (st.sex !== (sex ? 'f' : 'm') || (only && !only.includes(i))) return;
+    cell(row, `${i}. ${st.name}${st.anime ? ' (anime)' : ''}`, encodeLook({ sex, style: i, hair: (i * 7) % HAIR_COLOURS.length, skin: (i * 3) % SKINS.length, tunic: i % 16 }));
+  });
+}
+if (!only) {
+  const h = document.createElement('h3'); h.textContent = 'Skins'; g.append(h);
+  const row = document.createElement('div'); row.className = 'row'; g.append(row);
+  SKINS.forEach((sk, i) => cell(row, sk.name, encodeLook({ sex: i % 2, skin: i, style: i % 2 ? 14 : 0, hair: 1, tunic: 0 })));
+}
+if (!only) {
+  const h = document.createElement('h3'); h.textContent = 'With armour'; g.append(h);
+  const row = document.createElement('div'); row.className = 'row'; g.append(row);
+  const sets = [{ head: 'copper_helmet', body: 'copper_platebody', legs: 'copper_platelegs' }, { body: 'hunter_jerkin', legs: 'hunter_chaps' }, { head: 'hunter_hood', body: 'hunter_jerkin' }, { body: 'embercloth_robe', legs: 'embercloth_skirt' }];
+  for (const [sex, style] of [[0, 9], [1, 22], [1, 14]]) sets.forEach((gear, i) => cell(row, `${HAIRSTYLES[style].name} + ${Object.values(gear)[0]}`, encodeLook({ sex, style, hair: 17 + i, skin: 2, tunic: 3 }), gear));
+}
+</script></body></html>

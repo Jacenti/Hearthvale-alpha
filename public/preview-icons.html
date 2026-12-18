@@ -1,0 +1,29 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8"><title>Item icons</title>
+<style>
+  body { background: #2a2018; color: #e8d8b8; font: 11px sans-serif; margin: 8px; }
+  #grid { display: flex; flex-wrap: wrap; gap: 4px; }
+  .c { width: calc(var(--z, 96px) + 8px); text-align: center; background: #3a2c20; border: 1px solid #5a4430; padding: 3px 0; }
+  .c img { width: var(--z, 96px); height: var(--z, 96px); image-rendering: pixelated; display: block; margin: 0 auto 2px; }
+  .c img.s { width: 32px; height: 32px; display: inline-block; }
+  .c span { display: block; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+</style></head>
+<body>
+<div id="grid"></div>
+<script type="module">
+  import { ITEMS } from '/shared/game.js';
+  import { itemIcon } from '/icons.js';
+  const q = new URLSearchParams(location.search), filter = q.get('f'), z = +(q.get('z') || 3);
+document.documentElement.style.setProperty('--z', z * 32 + 'px');
+  const ids = [...Object.keys(ITEMS), 'hearth_token', 'no_such_item'].filter((id) => !filter || filter.split(',').some((f) => id.includes(f)));
+  const grid = document.getElementById('grid');
+  for (const id of ids) {
+    const d = document.createElement('div'); d.className = 'c';
+    const url = itemIcon(id);
+    const big = new Image(); big.src = url;
+    const small = new Image(); small.src = url; small.className = 's';
+    const s = document.createElement('span'); s.textContent = id;
+    d.append(big, small, s); grid.append(d);
+  }
+</script>
+</body></html>

@@ -1,0 +1,115 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover, interactive-widget=resizes-content">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="theme-color" content="#16121c">
+  <title>Hearthvale</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Nunito:wght@600;700;800&family=Pixelify+Sans:wght@500;600&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <main id="app">
+    <section id="stage">
+      <canvas id="view" tabindex="0" aria-label="Game world"></canvas>
+      <canvas id="over" aria-hidden="true"></canvas>
+      <div id="bankwin" hidden>
+        <header><h2>Bank of Hearthvale</h2><button type="button" id="bank-close" aria-label="Close bank">&times;</button></header>
+        <div id="bank-items"></div>
+        <p id="bank-empty">Your vault is empty. Click items in your bag to store them.</p>
+        <footer>
+          <button type="button" id="bank-depall">Store whole bag</button>
+          <button type="button" id="bank-notes" aria-pressed="false">Taking out: items</button>
+          <span>Click: take out 5 &middot; Shift+click: take out all</span>
+        </footer>
+      </div>
+      <div id="shopwin" hidden>
+        <header><h2 id="shop-title">Shop</h2><button type="button" id="shop-close" aria-label="Close shop">&times;</button></header>
+        <ul id="shop-list"></ul>
+        <footer><span id="shop-coins"></span> Click things in your bag to sell them (shift+click: sell all).</footer>
+      </div>
+      <div id="marketwin" hidden>
+        <header><h2>Market board</h2><button type="button" id="market-close" aria-label="Close market">&times;</button></header>
+        <input id="market-search" type="search" placeholder="Search items or sellers" maxlength="30" autocomplete="off">
+        <ul id="market-list"></ul>
+        <div id="market-sell" hidden>
+          <img id="market-sell-icon" alt="">
+          <b id="market-sell-name"></b>
+          <label>Qty <input id="market-sell-n" type="number" min="1" step="1"></label>
+          <label>Price each <input id="market-sell-price" type="number" min="1" max="1000000" step="1"></label>
+          <button type="button" id="market-sell-go">List</button>
+        </div>
+        <footer><span id="market-coins"></span><button type="button" id="market-collect">Collect coins</button><span id="market-hint">Click an item in your bag to list it.</span></footer>
+      </div>
+      <div id="makewin" hidden>
+        <header><h2 id="make-title">Anvil</h2><button type="button" id="make-close" aria-label="Close">&times;</button></header>
+        <nav id="make-tabs" aria-label="What to make"></nav>
+        <label id="make-only"><input type="checkbox" id="make-only-box"> Only show what I can make now</label>
+        <ul id="make-list"></ul>
+        <footer>Pick how many to make. You keep working until it's done or you walk away.</footer>
+      </div>
+    </section>
+
+    <div id="hud">
+      <div id="orbs">
+        <div class="orb hp" title="Health"><span>10</span></div>
+        <div class="orb sp" title="Special attack: fills as you land hits and fires on its own at 100%"><span>0%</span></div>
+        <button type="button" id="mapbtn" title="World map (M)" aria-label="Open the world map (M)"></button>
+        <span class="help" tabindex="0" title="Click to walk, use things or attack. Click gear to wear it, food to eat it. Right-click bag items. Enter to chat. Keys 1-7 switch tabs; B hides or shows the side panel; M opens the world map. Click the minimap to walk there.">?</span>
+      </div>
+      <div id="minimap"><canvas id="minicv" width="192" height="144" aria-label="Minimap: click to walk there"></canvas><span id="minizone"></span></div>
+    </div>
+    <div id="corner"></div>
+
+    <aside id="panel">
+      <nav id="tabs" class="tabrow">
+        <button type="button" data-tab="online" class="on">Online <b id="count">0</b></button>
+        <button type="button" data-tab="inv">Bag</button>
+        <button type="button" data-tab="skills">Skills</button>
+      </nav>
+      <div class="tabs-body">
+        <div id="tab-online" class="tab on"><ul id="online"></ul></div>
+        <div id="tab-inv" class="tab"><div id="gear" aria-label="Worn gear"></div><div id="inv"></div><p class="soon" id="bag-count"></p></div>
+        <div id="tab-skills" class="tab"><ul id="skills"></ul><p class="soon" id="total-level"></p></div>
+        <div id="tab-quests" class="tab"><div id="quests"></div></div>
+        <div id="tab-spells" class="tab"><ul id="spells"></ul><p class="soon" id="spell-hint">Click a spell to set it as your attack, then attack: you cast from a distance and use up runes.</p></div>
+        <div id="tab-beasts" class="tab"><div id="beasts"></div></div>
+        <div id="tab-ranks" class="tab"><select id="rank-skill" aria-label="Rank by"></select><ol id="ranks"></ol><div id="rank-card" hidden></div></div>
+      </div>
+      <nav id="tabs2" class="tabrow">
+        <button type="button" data-tab="quests">Quests</button>
+        <button type="button" data-tab="spells">Spells</button>
+        <button type="button" data-tab="beasts">Beasts</button>
+        <button type="button" data-tab="ranks">Ranks</button>
+      </nav>
+    </aside>
+    <div id="menu" hidden></div>
+
+    <section id="chat">
+      <div id="log" aria-live="polite"></div>
+      <form id="say"><input id="msg" maxlength="120" autocomplete="off" placeholder="Press Enter to chat (/p for party)"></form>
+    </section>
+  </main>
+
+  <div id="login" class="modal">
+    <form id="auth">
+      <h1>Hearthvale</h1>
+      <p class="sub">A small world for you and your friends</p>
+      <label>Name <input id="name" maxlength="12" autocomplete="username" spellcheck="false"></label>
+      <label>Password <input id="pass" type="password" maxlength="72" autocomplete="current-password"></label>
+      <p id="err" role="alert"></p>
+      <div class="row">
+        <button type="submit" id="btn-login">Log in</button>
+        <button type="button" id="btn-reg" class="alt">Create account</button>
+      </div>
+      <p class="hint">New here? Pick a name and password, then press Create account.</p>
+    </form>
+  </div>
+
+  <script type="module" src="/client.js"></script>
+</body>
+</html>
