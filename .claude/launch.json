@@ -1,0 +1,17 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "hearthvale-test",
+      "runtimeExecutable": "cmd",
+      "runtimeArgs": ["/c", "set PORT=8090&& set DB_PATH=data\\play-test.db&& set GAME_FAST=1&& set GAME_TEST_HOOKS=1&& node server/server.js"],
+      "port": 8090
+    },
+    {
+      "name": "hearthvale-test-b",
+      "runtimeExecutable": "cmd",
+      "runtimeArgs": ["/c", "set PORT=8091&& set DB_PATH=data\\play-test-b.db&& set GAME_FAST=1&& set GAME_TEST_HOOKS=1&& node server/server.js"],
+      "port": 8091
+    }
+  ]
+}
