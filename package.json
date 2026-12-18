@@ -1,0 +1,17 @@
+{
+  "name": "hearthvale",
+  "version": "0.1.0",
+  "private": true,
+  "description": "A small multiplayer 32-bit pixel skilling RPG for friends (stage 1: walk around together, chat, saving).",
+  "type": "module",
+  "scripts": {
+    "start": "node server/server.js",
+    "test": "node tests/smoke.mjs"
+  },
+  "engines": {
+    "node": ">=22.5"
+  },
+  "dependencies": {
+    "ws": "^8.18.0"
+  }
+}
