@@ -7,7 +7,7 @@ import { ITEMS, SKILLS, SKILL_NAME, levelFor, XP_TABLE, MAX_LEVEL, BAG_SLOTS, QU
 import { QUEST_WYRM } from '/shared/game.js';   // stage 7: Embers of the Wyrm
 import { COSMETICS, MASTERY_TITLES, masteryStars, MASTERY_STAR_XP, titleName, gearStats } from '/shared/game.js';
 import { combatLevel, ignoresYou, calmIn } from '/shared/game.js';
-import { MAKE_CATS, recipeCategory, TOOL_SKILL, TIER_BONUS, notedOf, RARITY, RARITY_NAMES } from '/shared/game.js';   // anvil and bench categories; wearable tools   // combat level and the aggro check   // stage 8; gearStats for inspecting players
+import { moveSlot, dyeable, stackOf, MAKE_CATS, recipeCategory, TOOL_SKILL, TIER_BONUS, notedOf, RARITY, RARITY_NAMES } from '/shared/game.js';   // anvil and bench categories; wearable tools   // combat level and the aggro check   // stage 8; gearStats for inspecting players
 import * as R from '/render.js';   // stage 8: followerSprite (newer drawing helpers are looked up when present)
 import { openMaker, closeMaker } from '/maker.js';   // the hero maker and the looking glass
 import * as HELD from '/held.js';
@@ -479,6 +479,8 @@ function onMessage(m) {
       station = m.station;
       $('make-title').textContent = m.name;
       if (COMPACT.matches) setPanel(false);   // on a phone the recipe list gets the whole screen
+      $('make-foot').textContent = station === 'obelisk' ? 'Rebuild a creature from its remains and a summoning reagent. Magus Corvane sells reagents in Port Saltmere.'
+        : "Pick how many to make. You keep working until it's done or you walk away.";
       renderMake();
       break;
     case 'makeClose':
@@ -760,6 +762,7 @@ function gearLines(id, worn = false) {
     const have = levelFor(xp[it.need[0]] || 0);
     out.push([`Needs ${SKILL_NAME[it.need[0]]}`, String(it.need[1]), have >= it.need[1] ? '' : 'down']);
   }
+  if (['head', 'body', 'legs'].includes(it.slot) && !dyeable(id)) out.push("Unique: it can't be dyed.");
   if (worn) out.push('You are wearing this.');
   else if (cur === id) out.push('You are wearing one of these.');
   else out.push(cur ? `Compared with your ${ITEMS[cur].name.toLowerCase()}` : `Nothing worn there now (${GEAR_LABEL[it.slot].toLowerCase()})`);
@@ -802,10 +805,65 @@ for (let i = 0; i < BAG_SLOTS; i++) {
     else if (FOOD[bag[i].id]) send({ t: 'eat', slot: i });
   });
   d.addEventListener('contextmenu', (e) => { e.preventDefault(); hideTip(); if (bag[i]) openMenu(e, i); });
-  tipOn(d, () => bagTip(i));
+  d.addEventListener('pointerdown', (e) => startDrag(e, i));
+  tipOn(d, () => (drag?.ghost ? null : bagTip(i)));
   $('inv').append(d);
   slots.push(d);
 }
+// Drag a bag item onto another slot to swap the two (or top up a stack of the same thing). A press that
+// moves less than DRAG_PX is still a click, so eating, wearing and selling work as before.
+const DRAG_PX = { mouse: 5, pen: 8, touch: 14 };   // touch: past the 12 px that calls off a long press
+let drag = null;   // { i, id, pid, x, y, far, ghost, over }
+let dragEnd = 0;   // when the last drag ended: the click the browser sends after it is ignored
+function startDrag(e, i) {
+  if (e.button !== 0 || !e.isPrimary || !bag[i]) return;
+  endDrag();
+  drag = { i, id: bag[i].id, pid: e.pointerId, x: e.clientX, y: e.clientY, far: DRAG_PX[e.pointerType] || 5, ghost: null, over: -1 };
+}
+function endDrag() {
+  if (!drag) return;
+  if (drag.ghost) {
+    drag.ghost.remove(); dragEnd = performance.now();
+    for (const d of slots) d.classList.remove('lifted', 'drop');
+    document.body.classList.remove('dragging');
+  }
+  drag = null;
+}
+function slotAt(x, y) { return slots.indexOf(document.elementFromPoint(x, y)?.closest?.('.slot')); }
+document.addEventListener('pointermove', (e) => {
+  if (!drag || e.pointerId !== drag.pid) return;
+  if (!drag.ghost) {
+    if (Math.hypot(e.clientX - drag.x, e.clientY - drag.y) < drag.far) return;
+    if (!menu.hidden || bag[drag.i]?.id !== drag.id) { drag = null; return; }   // a long press opened the menu, or the item is gone
+    const g = drag.ghost = document.createElement('img');
+    g.className = 'dragghost'; g.src = itemIcon(drag.id); g.alt = '';
+    document.body.append(g);
+    document.body.classList.add('dragging');
+    slots[drag.i].classList.add('lifted');
+    hideTip();
+  }
+  drag.ghost.style.transform = `translate(${e.clientX - 20}px, ${e.clientY - 20}px)`;
+  const over = slotAt(e.clientX, e.clientY);
+  if (over !== drag.over) {
+    slots[drag.over]?.classList.remove('drop');
+    if (over !== drag.i) slots[over]?.classList.add('drop');
+    drag.over = over;
+  }
+});
+document.addEventListener('pointerup', (e) => {
+  if (!drag || e.pointerId !== drag.pid) return;
+  const { i, id, ghost } = drag, to = ghost ? slotAt(e.clientX, e.clientY) : -1;
+  endDrag();
+  if (to < 0 || to === i || bag[i]?.id !== id) return;
+  send({ t: 'moveSlot', a: i, b: to });
+  moveSlot(bag, i, to);   // show it at once; the server's bag follows
+  if (marketPick) marketPick.slot = marketPick.slot === i ? to : marketPick.slot === to ? i : marketPick.slot;
+  renderBag();
+});
+document.addEventListener('pointercancel', (e) => { if (drag && e.pointerId === drag.pid) endDrag(); });
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && drag?.ghost) { endDrag(); e.stopPropagation(); } }, true);
+window.addEventListener('blur', endDrag);
+$('inv').addEventListener('click', (e) => { if (performance.now() - dragEnd < 80) { e.preventDefault(); e.stopPropagation(); } }, true);
 // Worn gear: head, body, legs, weapon. Click to take off.
 const GEAR_LABEL = { head: 'Head', body: 'Body', legs: 'Legs', cape: 'Cape', weapon: 'Weapon', charm: 'Charm', axe: 'Axe', pick: 'Pick', rod: 'Rod' };
 const gearSlots = {};
@@ -1087,7 +1145,7 @@ function renderShop() {
     if (coins < VALUE[id]) pr.classList.add('lack');
     info.append(b, pr);
     const btns = document.createElement('div'); btns.className = 'btns';
-    for (const n of [1, 5]) {
+    for (const n of stackOf(id) >= 50 ? [1, 5, 25] : [1, 5]) {
       const bt = document.createElement('button');
       bt.type = 'button'; bt.textContent = 'Buy ' + n; bt.disabled = coins < VALUE[id];
       bt.addEventListener('click', () => send({ t: 'buy', id, n }));
@@ -1486,7 +1544,7 @@ function renderBoard() {
     const info = document.createElement('div');
     const b = document.createElement('b'); b.textContent = C.name;
     const sm = document.createElement('small');
-    sm.textContent = `${C.kind === 'dye' ? 'Armour dye' : C.kind === 'title' ? 'Title' : 'Follower'} · ${C.cost} tokens`;
+    sm.textContent = `${C.kind === 'dye' ? 'Dyes helmet and armour, not unique drops' : C.kind === 'title' ? 'Title' : 'Follower'} · ${C.cost} tokens`;
     info.append(b, sm);
     const bt = document.createElement('button'); bt.type = 'button';
     const owned = hearth.owned.includes(id), on = hearth[field[C.kind]] === id;
@@ -1716,6 +1774,11 @@ setPanel(panelOpen);
 
 // ---------- input ----------
 let cam = { x: 0, y: 0 };
+// The thing to use on a tile. The altars and the laboratory stand taller than their tiles, so the one above counts too.
+function thingAt(tx, ty) {
+  const o = objectAt(map, tx, ty), tall = o ? null : objectAt(map, tx, ty + 1);
+  return o || (tall?.kind === 'altar' || tall?.kind === 'obelisk' ? tall : null);
+}
 function tileUnder(e) {
   const r = view.getBoundingClientRect();
   const tx = Math.floor(((e.clientX - r.left) / zoom + cam.x) / TILE);
@@ -1730,10 +1793,10 @@ view.addEventListener('mousedown', (e) => {
   const foe = fightablePlayer(wx, wy);   // stage 7: in a PvP area or a duel, clicking a player attacks them
   if (foe) { send({ t: 'attackP', id: foe.id }); clickMark = { x: tx * TILE + 8, y: ty * TILE + 8, t0: performance.now(), act: true }; return; }
   const mob = mobAt(wx, wy), grave = graveAt(tx, ty);
-  const obj = mob || grave ? null : objectAt(map, tx, ty);
+  const obj = mob || grave ? null : thingAt(tx, ty);
   if (mob) send({ t: 'attack', id: mob.id });
   else if (grave) send({ t: 'grave', id: grave.id });
-  else if (obj) send({ t: 'act', x: tx, y: ty });
+  else if (obj) send({ t: 'act', x: tx, y: Math.max(ty, obj.y) });
   else send({ t: 'move', x: tx, y: ty });
   clickMark = { x: tx * TILE + 8, y: ty * TILE + 8, t0: performance.now(), act: !!(obj || mob || grave) };
 });
@@ -1913,7 +1976,7 @@ function updateHover() {
   const obj = mob ? { verb: 'Attack', name: `${M.name} (level ${M.level}${calm})`, mob: true }
     : pl ? { verb: pl.id !== me && fightablePlayer(wx, wy) ? 'Attack' : '', name: `${pl.name}${pl.id === me ? ' (you)' : ''}: combat ${pl.cb ?? '?'}, total level ${pl.tl ?? '?'}`, player: true }
     : grave ? { verb: grave.owner === myName ? 'Pick up' : grave.open ? 'Loot' : 'Look at', name: grave.owner === myName ? 'your things' : `${grave.owner}'s things${grave.pile && !grave.open ? ' (theirs for now)' : ''}` }
-    : ok ? objectAt(map, tx, ty) : null;
+    : ok ? thingAt(tx, ty) : null;
   hover = obj ? { obj, sx, sy } : null;
 }
 view.addEventListener('contextmenu', (e) => e.preventDefault());
@@ -2035,7 +2098,7 @@ function touchWords() {
   for (const el of document.querySelectorAll('#bank-empty, #shopwin footer, #market-hint, #spell-hint')) {
     for (const n of el.childNodes) if (n.nodeType === 3) n.textContent = tapWords(n.textContent);
   }
-  document.querySelector('#orbs .help').title = 'Tap to walk, use things or attack. Tap gear to wear it, food to eat it. Hold a finger on a bag item, a player or anything else for more. '
+  document.querySelector('#orbs .help').title = 'Tap to walk, use things or attack. Tap gear to wear it, food to eat it. Drag bag items to move them. Hold a finger on a bag item, a player or anything else for more. '
     + 'The bag button (bottom right) opens your bag and tabs; tap the minimap to walk there, or the map button for the world map.';
 }
 touchWords();
@@ -2171,6 +2234,9 @@ function frame(now) {
     }
   }
 
+  // The summoning laboratory throws bigger sparks while someone is at work there
+  const lab = scene.sprites.find((s) => s.lab);
+  if (lab) lab.busy = [...players.values()].some((p) => p.doing?.a === 'make' && p.doing.x === lab.lab.x && p.doing.y === lab.lab.y);
   // Everything that stands up, sorted so nearer things cover farther ones
   const items = [];
   for (const s of scene.sprites) {

@@ -7,7 +7,7 @@
 //   dye   : a COSMETICS dye id, recolouring the tunic and trousers (or the armour)
 // The body is painted from rounded parts (ellipses and tapered capsules) lit from the upper left,
 // so shading follows the form; a dark line separates overlapping parts and outlines the figure.
-import { COSMETICS } from '/shared/game.js';
+import { COSMETICS, dyeable } from '/shared/game.js';
 import { decodeLook, SKINS, HAIR_COLOURS, TUNICS, HAIRSTYLES } from '/shared/looks.js';
 
 export const HERO_W = 16, HERO_H = 24;   // world pixels
@@ -159,7 +159,7 @@ const tierOf = (id) => (id ? id.split('_')[0] : null);
 function tierLook(id, dye) {
   const t = TIERS[tierOf(id)];
   if (!t) return null;
-  const c = dye || t.c;
+  const c = dye && dyeable(id) ? dye : t.c;   // unique drops can't be dyed
   return { ...t, R: ramp(c[0], c[1], c[2]) };
 }
 
@@ -393,7 +393,7 @@ function makeHero(Q, look, frame, gear, dye) {
   let TUNIC = ramp(tc[0], tc[1], tc[2]), PANTS = TROUSERS;
   if (dc) { TUNIC = ramp(dc[0], dc[1], dc[2]); PANTS = ramp(mix(dc[0], '#000000', 0.3), dc[0], dc[1]); }
   const HAIRR = LK.HAIRR;
-  const head = tierLook(gear.head), body = tierLook(gear.body, dc), legs = tierLook(gear.legs, dc);
+  const head = tierLook(gear.head, dc), body = tierLook(gear.body, dc), legs = tierLook(gear.legs, dc);
   const cape = CAPES[gear.cape] || (Q.cape ? { c: [mix(tc[0], '#100808', 0.4), tc[0], tc[1]], trim: tc[2] } : null);
   const plate = (g) => !!g && g.kind === 'plate';
   const R0 = Math.round;
@@ -601,7 +601,7 @@ function makeFront(Q, look, frame, gear, dye) {
   let TUNIC = ramp(tc[0], tc[1], tc[2]), PANTS = TROUSERS;
   if (dc) { TUNIC = ramp(dc[0], dc[1], dc[2]); PANTS = ramp(mix(dc[0], '#000000', 0.3), dc[0], dc[1]); }
   const HAIRR = LK.HAIRR;
-  const head = tierLook(gear.head), body = tierLook(gear.body, dc), legs = tierLook(gear.legs, dc);
+  const head = tierLook(gear.head, dc), body = tierLook(gear.body, dc), legs = tierLook(gear.legs, dc);
   const cape = CAPES[gear.cape] || (Q.cape ? { c: [mix(tc[0], '#100808', 0.4), tc[0], tc[1]], trim: tc[2] } : null);
   const plate = (g) => !!g && g.kind === 'plate';
   const s = frame === 1 ? 1 : frame === 2 ? -1 : 0, bob = frame ? -0.5 : 0;
@@ -743,7 +743,7 @@ function makeBack(Q, look, frame, gear, dye) {
   let TUNIC = ramp(tc[0], tc[1], tc[2]), PANTS = TROUSERS;
   if (dc) { TUNIC = ramp(dc[0], dc[1], dc[2]); PANTS = ramp(mix(dc[0], '#000000', 0.3), dc[0], dc[1]); }
   const HAIRR = LK.HAIRR;
-  const head = tierLook(gear.head), body = tierLook(gear.body, dc), legs = tierLook(gear.legs, dc);
+  const head = tierLook(gear.head, dc), body = tierLook(gear.body, dc), legs = tierLook(gear.legs, dc);
   const cape = CAPES[gear.cape] || (Q.cape ? { c: [mix(tc[0], '#100808', 0.4), tc[0], tc[1]], trim: tc[2] } : null);
   const plate = (g) => !!g && g.kind === 'plate';
   const s = frame === 1 ? 1 : frame === 2 ? -1 : 0, bob = frame ? -0.5 : 0;

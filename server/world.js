@@ -4,7 +4,7 @@ import { Market } from './market.js';
 import * as wyrm from './wyrm.js';   // stage 7: Embers of the Wyrm and the Cinder Wyrm
 import { buildMap, findPath, pathToObject, pathBeside, objectAt, isNextTo, walkable, exitAt, ZONES, W, H } from '../shared/map.js';
 import {
-  ITEMS, SKILL_NAME, BAG_SLOTS, stackOf, levelFor, emptyBag, roomFor, addItem, removeItem, countItem, hasTool,
+  ITEMS, SKILL_NAME, BAG_SLOTS, stackOf, levelFor, emptyBag, roomFor, moveSlot, addItem, removeItem, countItem, hasTool,
   bestTool, toolsOf, notedOf, unnote, TIER_BONUS, ROLL_TICKS, gatherChance, TREES, FISH, FISH_SPOT, ROCKS, COOK_TICKS, COOKING, burnChance,
   MAKE_TICKS, RECIPES, GEAR_SLOTS, QUEST_FRESH, freshDone, MAX_LEVEL,
   ATTACK_TICKS, REGEN_TICKS, maxHpFor, FOOD, gearStats, maxHitFor, hitChance, XP_PER_DAMAGE, SPEC_PER_HIT,
@@ -190,6 +190,12 @@ export class World {
         p.dirty = true;
         this.game(p, `You drop the ${lower(nameOf(it.id))}${it.n > 1 ? ` (${it.n})` : ''}.`);
         this.sendBag(p);
+        break;
+      }
+      case 'moveSlot': {   // drag and drop in the bag: swap two slots
+        if (!okInt(m.a, 0, BAG_SLOTS - 1) || !okInt(m.b, 0, BAG_SLOTS - 1)) return;
+        if (moveSlot(p.bag, m.a, m.b)) p.dirty = true;
+        this.sendBag(p);   // even when nothing moved, so the browser's guess is put right
         break;
       }
       case 'dep': {
@@ -990,7 +996,8 @@ export class World {
     wyrm.afterMake(this, p, d.id);
     board.jobGet(this, p, d.id, r.out);
     d.made = (d.made || 0) + 1;
-    this.game(p, d.type === 'smelt' ? `You smelt a ${lower(ITEMS[d.id].name)}.` : `You make ${r.out > 1 ? r.out + ' ' + lower(ITEMS[d.id].name) : 'a ' + lower(ITEMS[d.id].name)}.`);
+    this.game(p, d.type === 'smelt' ? `You smelt a ${lower(ITEMS[d.id].name)}.`
+      : ITEMS[d.id].summon ? `Lightning leaps across the slab, and a ${lower(SUMMONS[ITEMS[d.id].summon].name)} stirs. You coax it into a pouch.` : `You make ${r.out > 1 ? r.out + ' ' + lower(ITEMS[d.id].name) : 'a ' + lower(ITEMS[d.id].name)}.`);
     this.sendBag(p);
     this.giveXp(p, r.skill, r.xp);
     if (--d.left <= 0) this.stopDoing(p);
@@ -1529,7 +1536,7 @@ export class World {
     this.closeBank(p);
     p.shop = o.type; p.shopObj = o;
     send(p.ws, { t: 'shopOpen', shop: o.type });
-    this.say(p, o, 'Have a look! I also buy almost anything: click things in your bag to sell them.');
+    this.say(p, o, sh.greet || 'Have a look! I also buy almost anything: click things in your bag to sell them.');
   }
 
   closeShop(p) {

@@ -177,6 +177,15 @@ try {
         // a Hearth Board dye recolours the tunic in every view
         const dyed = H.heroSprite(9, fr, {}, 'dye_frost', 'k1', d), plain = H.heroSprite(9, fr, {}, null, 'k1', d);
         assert.notEqual(sig(dyed), sig(plain), `dye shows facing ${d}, frame ${fr}`);
+        // and helmets that players can make; unique drops keep their own colours
+        for (const id of ['copper_helmet', 'hunter_hood', 'ember_helmet', 'embercloth_hood']) {
+          const top = (dye) => [...H.heroSprite(9, fr, { head: id }, dye, 'k1', d).px].filter(([k]) => +k.split(',')[1] < 14).sort().join(';');
+          assert.notEqual(top('dye_frost'), top(null), `${id} takes a dye facing ${d}, frame ${fr}`);
+        }
+        for (const id of ['rimecrest_helm', 'wyrmscale_helm', 'overlord_crown']) {
+          const top = (dye) => [...H.heroSprite(9, fr, { head: id }, dye, 'k1', d).px].filter(([k]) => +k.split(',')[1] < 10).sort().join(';');
+          assert.equal(top('dye_crimson'), top(null), `${id} can't be dyed, facing ${d}, frame ${fr}`);
+        }
         if (fr) assert.notEqual(sig(H.heroSprite(9, fr, {}, null, 'k1', d)), sig(H.heroSprite(9, 0, {}, null, 'k1', d)), `walk frame ${fr} moves facing ${d}`);
       }
       // Looks: every hair style draws in every view, each differs from the others, women are built differently,
@@ -1185,22 +1194,82 @@ try {
     await t.close();
   });
 
-  await check('summoning a sprite at the stone, frost-iron and pines in Frostspire, the furnace, and the ferry to the Tide altar', async () => {
+  await check('bag slots: dragging swaps two items, tops up a stack, refuses bad slots, and the order is saved', async () => {
+    const { moveSlot } = await import('../shared/game.js');
+    const bag = [{ id: 'logs', n: 4 }, { id: 'logs', n: 3 }, null, { id: 'logs', n: 5 }];
+    assert.ok(moveSlot(bag, 1, 0)); assert.deepEqual(bag.slice(0, 2), [{ id: 'logs', n: 5 }, { id: 'logs', n: 2 }], 'a stack is topped up and the rest stays');
+    assert.ok(moveSlot(bag, 1, 3)); assert.equal(bag[1].n, 5, 'onto a full stack: they swap');
+    assert.ok(!moveSlot(bag, 2, 0) && !moveSlot(bag, 0, 0), 'an empty slot or itself: nothing');
+    let s = client();
+    await s.open();
+    s.send({ t: 'auth', mode: 'register', name: 'Sorter', pass: 'test-pass-so' });
+    await s.wait((m) => m.t === 'welcome');
+    s.send({ t: 'testGive', items: { copper_sword: 1, coins: 50, bread: 2 } });
+    await s.wait((m) => m.t === 'bag' && count(m.bag, 'bread') === 2);
+    const before = s.bag.map((x) => x && { ...x }), i = before.findIndex((x) => x?.id === 'copper_sword'), j = before.findIndex((x) => x?.id === 'bread');
+    const total = (b) => b.filter(Boolean).map((x) => x.id + x.n).sort().join();
+    const move = async (a, b) => { s.inbox.length = 0; s.send({ t: 'moveSlot', a, b }); await s.wait((m) => m.t === 'bag'); };
+    await move(i, j);
+    assert.equal(s.bag[j].id, 'copper_sword'); assert.equal(s.bag[i].id, 'bread');
+    await move(j, 27);
+    assert.equal(s.bag[27].id, 'copper_sword'); assert.equal(s.bag[j], null);
+    for (const [a, b] of [[0, 28], [-1, 0], [0.5, 1], ['0', 1], [0, null]]) s.send({ t: 'moveSlot', a, b });
+    await move(5, 5);
+    assert.equal(total(s.bag), total(before), 'nothing lost or made');
+    const saved = JSON.stringify(s.bag);
+    await s.close();
+    s = client();
+    await s.open();
+    s.send({ t: 'auth', mode: 'login', name: 'Sorter', pass: 'test-pass-so' });
+    assert.equal(JSON.stringify((await s.wait((m) => m.t === 'welcome')).bag), saved, 'the order is still there after logging back in');
+    await s.close();
+  });
+
+  await check('Magus Corvane: two players buy summoning reagents in the port, and no summon needs rune essence', async () => {
+    const { RECIPES, SHOPS, VALUE, sellPrice } = await import('../shared/game.js');
+    for (const [id, r] of Object.entries(RECIPES)) if (r.station === 'obelisk') {
+      assert.ok(r.in.summon_reagent && !r.in.rune_essence, id + ' takes reagents, not essence');
+      assert.ok(sellPrice(id) < Object.entries(r.in).reduce((n, [k, q]) => n + VALUE[k] * q, 0), id + ' cannot be sold at a profit');
+    }
+    assert.deepEqual(Object.entries(SHOPS).filter(([, sh]) => sh.stock.includes('summon_reagent')).map(([k]) => k), ['reagents'], 'only Corvane sells them');
+    const magus = objIn('saltmere', (o) => o.name === 'Magus Corvane'), wyrm = objIn('saltmere', (o) => o.kind === 'frostwyrm');
+    assert.ok(magus && wyrm && Math.abs(wyrm.x - magus.x) <= 1 && Math.abs(wyrm.y - magus.y) <= 1, 'his wyrm is beside him');
+    const two = [client(), client()];
+    await Promise.all(two.map(async (c, k) => {
+      await c.open();
+      c.send({ t: 'auth', mode: 'register', name: 'Patron' + k, pass: 'test-pass-p' + k });
+      await c.wait((m) => m.t === 'welcome');
+      c.send({ t: 'testGive', items: { coins: 200 } });
+      await c.wait((m) => m.t === 'bag' && count(m.bag, 'coins') >= 200);
+      await goTo(c, 47, 16, 'saltmere');
+      c.send({ t: 'act', x: magus.x, y: magus.y });
+      await c.wait((m) => m.t === 'shopOpen' && m.shop === 'reagents', 20000);
+      const coins = count(c.bag, 'coins');
+      c.send({ t: 'buy', id: 'summon_reagent', n: 5 });
+      await c.wait((m) => m.t === 'bag' && count(m.bag, 'summon_reagent') === 5);
+      assert.equal(count(c.bag, 'coins'), coins - 5 * VALUE.summon_reagent);
+    }));
+    await Promise.all(two.map((c) => c.close()));
+  });
+
+  await check('summoning a sprite in the laboratory, frost-iron and pines in Frostspire, the furnace, and the ferry to the Tide altar', async () => {
     const f = client();
     await f.open();
     f.send({ t: 'auth', mode: 'register', name: 'Fin', pass: 'test-pass-f' });
     const fId = (await f.wait((m) => m.t === 'welcome')).you;
     f.send({ t: 'testHp', hp: 1000 });
-    f.send({ t: 'testGive', items: { crude_pickaxe: 1, crude_axe: 1, slime_gel: 1, rune_essence: 5 },
+    f.send({ t: 'testGive', items: { crude_pickaxe: 1, crude_axe: 1, slime_gel: 1, rune_essence: 5, summon_reagent: 1 },
       xp: { mining: 20000, woodcutting: 20000, smithing: 20000, summoning: 20000, runecrafting: 20000 } });
     await f.wait((m) => m.t === 'bag' && count(m.bag, 'slime_gel') === 1);
-    // Make a pouch at the summoning stone, then call the sprite
+    // Rebuild a sprite at the summoning laboratory, then call it
     const oak = await goTo(f, 0, 16, 'oakwild');
     const stone = objIn('oakwild', (o) => o.kind === 'obelisk');
     f.send({ t: 'act', x: stone.x, y: stone.y });
     await f.wait((m) => m.t === 'makeOpen' && m.station === 'obelisk', 20000);
     f.send({ t: 'make', id: 'sprite_pouch', n: 1 });
     await f.wait((m) => m.t === 'bag' && count(m.bag, 'sprite_pouch') === 1, 10000);
+    assert.equal(count(f.bag, 'summon_reagent'), 0, 'the reagent is used up');
+    assert.equal(count(f.bag, 'rune_essence'), 5, 'rune essence is not');
     f.send({ t: 'summon', slot: f.bag.findIndex((s) => s && s.id === 'sprite_pouch') });
     await f.wait((m) => m.t === 'pet' && m.id === fId && m.pet === 'sprite');
     // It fights a boar alongside you

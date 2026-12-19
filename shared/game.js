@@ -43,6 +43,7 @@ export const ITEMS = {
   copper_rod:  { name: 'Copper fishing rod', stack: 1, tool: 'rod', tier: 1, use: 5 },
   copper_ore:  { name: 'Copper ore' },
   rune_essence: { name: 'Rune essence', stack: 50 },
+  summon_reagent: { name: 'Summoning reagent', stack: 50 },   // sold only by Magus Corvane in Port Saltmere: a gold sink
   copper_bar:  { name: 'Copper bar' },
   copper_axe_head: { name: 'Copper axe head' },
   copper_pick_head: { name: 'Copper pickaxe head' },
@@ -143,7 +144,7 @@ export const ITEMS = {
 // What things are worth in Port Saltmere's shops. Shops sell at this price and buy back at SELL_RATE.
 export const VALUE = {
   crude_axe: 6, crude_rod: 6, crude_pickaxe: 6, copper_axe: 60, copper_pickaxe: 60, copper_rod: 60,
-  copper_ore: 4, rune_essence: 5, copper_bar: 10, copper_axe_head: 18, copper_pick_head: 18, copper_hook: 16,
+  copper_ore: 4, rune_essence: 5, summon_reagent: 15, copper_bar: 10, copper_axe_head: 18, copper_pick_head: 18, copper_hook: 16,
   copper_arrowtips: 1, oak_handle: 12, oak_rod: 12, oak_shafts: 1, copper_sword: 40, copper_helmet: 40,
   copper_platebody: 80, copper_platelegs: 60, logs: 2, oak_logs: 6, willow_logs: 12, raw_minnow: 2, raw_perch: 6,
   raw_pike: 12, minnow: 4, perch: 10, pike: 18, burnt_fish: 0, slime_gel: 3, spider_silk: 8, leaf_rune: 3,
@@ -168,6 +169,8 @@ export const SHOPS = {
   general: { name: 'General store', keeper: 'Shopkeeper Wenna', stock: ['crude_axe', 'crude_pickaxe', 'crude_rod', 'rune_essence', 'bread', 'oak_handle', 'oak_rod'] },
   fish:    { name: 'Fish market', keeper: 'Fishmonger Brask', stock: ['minnow', 'perch', 'pike', 'cooked_meat', 'raw_perch', 'raw_pike'] },
   fletch:  { name: "Rowan's fletchery", keeper: 'Fletcher Rowan', stock: ['bowstring', 'oak_shafts', 'copper_arrowtips', 'copper_arrows', 'oak_shortbow'] },
+  reagents: { name: "Corvane's reagents", keeper: 'Magus Corvane', stock: ['summon_reagent'],
+    greet: 'Life is only lightning and the right powders. Coins first, questions never.' },
 };
 export const stackOf = (id) => ITEMS[id]?.stack ?? STACK;
 
@@ -233,6 +236,18 @@ export function addItem(bag, id, n = 1) {
     if (!bag[i]) { const k = Math.min(max, left); bag[i] = { id, n: k }; left -= k; }
   }
   return n - left;
+}
+
+// Moves the stack in slot a onto slot b: the two swap places, or the same item tops up the stack it lands on.
+export function moveSlot(bag, a, b) {
+  const s = bag[a], t = bag[b];
+  if (a === b || !s) return false;
+  if (t && t.id === s.id && t.n < stackOf(t.id)) {
+    const k = Math.min(stackOf(t.id) - t.n, s.n);
+    t.n += k; s.n -= k;
+    if (!s.n) bag[a] = null;
+  } else { bag[a] = t; bag[b] = s; }
+  return true;
 }
 
 export function countItem(bag, id) {
@@ -309,10 +324,10 @@ export const RECIPES = {
   frost_helmet:     { station: 'anvil',   skill: 'smithing', level: 23, xp: 80, in: { frost_bar: 2 }, out: 1 },
   frost_platelegs:  { station: 'anvil',   skill: 'smithing', level: 24, xp: 120, in: { frost_bar: 3 }, out: 1 },
   frost_platebody:  { station: 'anvil',   skill: 'smithing', level: 25, xp: 160, in: { frost_bar: 4 }, out: 1 },
-  // Summoning pouches, made at the summoning stone in Oakwild
-  sprite_pouch:     { station: 'obelisk', skill: 'summoning', level: 1,  xp: 14, in: { slime_gel: 1, rune_essence: 1 }, out: 1 },
-  wolf_pouch:       { station: 'obelisk', skill: 'summoning', level: 10, xp: 32, in: { wolf_pelt: 1, rune_essence: 1 }, out: 1 },
-  wisp_pouch:       { station: 'obelisk', skill: 'summoning', level: 20, xp: 55, in: { frost_shard: 1, rune_essence: 1 }, out: 1 },
+  // Summoning pouches: creatures put back together at the summoning laboratory in Oakwild
+  sprite_pouch:     { station: 'obelisk', skill: 'summoning', level: 1,  xp: 14, in: { slime_gel: 1, summon_reagent: 1 }, out: 1 },
+  wolf_pouch:       { station: 'obelisk', skill: 'summoning', level: 10, xp: 32, in: { wolf_pelt: 1, summon_reagent: 1 }, out: 1 },
+  wisp_pouch:       { station: 'obelisk', skill: 'summoning', level: 20, xp: 55, in: { frost_shard: 1, summon_reagent: 1 }, out: 1 },
   // Archery: strings, bows and arrows at the crafting bench; frost-iron arrowtips at the anvil
   bowstring:        { station: 'bench',   skill: 'crafting', level: 3,  xp: 8,  in: { spider_silk: 1 }, out: 1 },
   copper_arrows:    { station: 'bench',   skill: 'crafting', level: 2,  xp: 12, in: { oak_shafts: 10, copper_arrowtips: 10 }, out: 10 },
@@ -351,7 +366,7 @@ export const RECIPES = {
   embercloth_hood:  { station: 'bench',   skill: 'crafting', level: 25, xp: 100, in: { demon_cloth: 1, spider_silk: 1 }, out: 1 },
   embercloth_skirt: { station: 'bench',   skill: 'crafting', level: 26, xp: 150, in: { demon_cloth: 2, spider_silk: 1 }, out: 1 },
   embercloth_robe:  { station: 'bench',   skill: 'crafting', level: 27, xp: 200, in: { demon_cloth: 3, spider_silk: 1 }, out: 1 },
-  imp_pouch:        { station: 'obelisk', skill: 'summoning', level: 28, xp: 85, in: { demon_horn: 1, ember_rune: 1, rune_essence: 1 }, out: 1 },
+  imp_pouch:        { station: 'obelisk', skill: 'summoning', level: 28, xp: 85, in: { demon_horn: 1, ember_rune: 1, summon_reagent: 1 }, out: 1 },
 };
 export const recipesAt = (station) => Object.entries(RECIPES).filter(([, r]) => r.station === station);
 
@@ -788,6 +803,10 @@ export const COSMETICS = {
   fol_toad:     { kind: 'follower', name: 'Moss toad', cost: 12 },
   fol_moth:     { kind: 'follower', name: 'Glow moth', cost: 15 },
 };
+
+// Dyes colour helmets, body and leg armour that players can make. Rare pieces that only drop (the Rimecrest
+// helm, the Wyrmscale helm, the Overlord's crown) have no recipe, and always keep their own colours.
+export const dyeable = (id) => Object.hasOwn(RECIPES, id);
 
 // ---------- mastery past level 30 ----------
 // XP keeps counting after 30. Reaching 30 in a skill unlocks a title; every further 50,000 XP is a star.

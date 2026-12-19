@@ -438,8 +438,9 @@ function buildOakwild() {
   solid[6 * W + 12] = 1;
   sign(44, 15, 'Oakwild');
   sign(14, 14, 'Glade');
-  // The summoning stone stands in the clearing where the road ends
-  place(objs, solid, { kind: 'obelisk', act: 'obelisk', verb: 'Use', name: 'Summoning stone', x: 3, y: 15 });
+  // The summoning laboratory stands in the clearing where the road ends: a slab three tiles wide between two coils
+  place(objs, solid, { kind: 'obelisk', act: 'obelisk', verb: 'Use', name: 'Summoning laboratory', x: 2, y: 15, w: 3 });
+  solid[15 * W + 3] = solid[15 * W + 4] = 1;
   // Fletcher Rowan keeps a little archery camp across the clearing (stage 6)
   place(objs, solid, { kind: 'folk', look: 18, act: 'fletcher', verb: 'Talk to', name: 'Fletcher Rowan', x: 3, y: 18 });
   place(objs, solid, { kind: 'target', verb: 'Look at', act: 'target', name: 'Straw target', x: 2, y: 19 });
@@ -636,6 +637,9 @@ function buildSaltmere() {
   // Stage 7 (Embers of the Wyrm): Captain Brack by the south pier, and Lady Vane, a noble with a map in her coat.
   place(objs, solid, { kind: 'folk', look: 9, dress: 'captain', act: 'captain', verb: 'Talk to', name: 'Captain Isolde Brack', x: 34, y: 22 });
   place(objs, solid, { kind: 'folk', look: 3, dress: 'noble', act: 'thieve', type: 'noble', verb: 'Pickpocket', name: 'Lady Vane', x: 24, y: 16 });
+  // Magus Corvane sells summoning reagents on the south side of the square, his little frost wyrm curled beside him
+  place(objs, solid, { kind: 'folk', look: 1, act: 'shop', type: 'reagents', verb: 'Trade with', name: 'Magus Corvane', x: 26, y: 22 });
+  place(objs, solid, { kind: 'frostwyrm', name: 'Frost wyrmling', x: 27, y: 22 });
   const exits = [
     { x: 0, y: 16, to: 'hearthvale', tx: 45, ty: 16 },
     { x: 0, y: 17, to: 'hearthvale', tx: 45, ty: 17 },

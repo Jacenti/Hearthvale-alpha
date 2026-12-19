@@ -6,7 +6,7 @@
 import { makeFolk, makeElder } from '/art-folk.js';
 import { heroSprite } from '/hero.js';
 const z = +(new URLSearchParams(location.search).get('z') || 4);
-const people = [['Hero (Knight)', null], ['Elder Maren', { name: 'Elder Maren' }], ...['Ferryman Ossel', 'Fletcher Rowan', 'Shopkeeper Wenna', 'Fishmonger Brask', 'Merchant', 'Harbourmaster', 'Lamplighter Hask', 'Captain Isolde Brack', 'Lady Vane', 'Pyrekeeper Odran'].map((n) => [n, { name: n, look: 5 }]),
+const people = [['Hero (Knight)', null], ['Elder Maren', { name: 'Elder Maren' }], ...['Ferryman Ossel', 'Fletcher Rowan', 'Shopkeeper Wenna', 'Fishmonger Brask', 'Merchant', 'Harbourmaster', 'Lamplighter Hask', 'Captain Isolde Brack', 'Lady Vane', 'Pyrekeeper Odran', 'Magus Corvane'].map((n) => [n, { name: n, look: 5 }]),
   ['Sailor', { type: 'sailor', look: 1 }], ['Sailor', { type: 'sailor', look: 4 }], ['Trader', { type: 'merchant', look: 2 }], ['Captain finery', { dress: 'captain', look: 3 }], ['Noble finery', { dress: 'noble', look: 6 }], ['Townsfolk', { look: 7 }], ['Townsfolk', { look: 10 }]];
 const g = document.getElementById('g');
 let now = 0;

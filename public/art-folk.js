@@ -50,6 +50,7 @@ const GOLD = ramp('#7a5410', '#d8aa2a', '#ffe88a');
 const BRASS = ramp('#6a4a14', '#b8902e', '#f0d070');
 const IRON = ramp('#22222a', '#4a4a56', '#8a8a98');
 const WOOD = ramp('#3a2210', '#6a4424', '#9a6a3a');
+const NIGHT = ramp('#0e0c14', '#211d2b', '#443c56');
 const WHITE = ramp('#9a9aa8', '#dcdce6', '#ffffff');
 
 // ---------- the cast ----------
@@ -105,6 +106,10 @@ function cast(o) {
       return { Q: 'brawny', skin: SK.deep, beard: { R: HAIRS.salt, style: 'full' }, hat: { kind: 'hood', R: ramp('#262022', '#463c3c', '#6a5e5a') },
         top: ramp('#262022', '#463c3c', '#6a5e5a'), long: 1, robe: { R: ramp('#262022', '#463c3c', '#6a5e5a'), trim: '#ff7a2a' }, belt: ramp('#4a0e08', '#8a2414', '#c84a24'),
         prop: 'censer' };
+    case 'Magus Corvane':   // a dark wizard: black robes edged in violet, a tall crooked hat, a long white beard and a crystal staff
+      return { Q: 'elder', stoop: 0.5, skin: SK.fair, old: 1, hair: { R: HAIRS.white, style: 'long' }, beard: { R: HAIRS.white, style: 'long' },
+        hat: { kind: 'wizard', R: NIGHT, band: '#8a4ae0' }, top: NIGHT, long: 1, robe: { R: NIGHT, trim: '#8a4ae0' }, belt: ramp('#3a1a6a', '#6a3ab0', '#a878f0'),
+        eyes: '#c88aff', front: 'hold', prop: 'crystal' };
   }
   // Unnamed folk: dressed by their trade (o.type) or their stage 7 finery (o.dress), coloured by look
   const base = { Q: ['heroic', 'brawny', 'lean'][look % 3], skin: [SK.base, SK.tan, SK.fair, SK.olive, SK.deep][look % 5], hair: { R: lookHair, style: ['short', 'crop', 'tail', 'long'][(look >> 2) % 4] }, top: lookTop };
@@ -266,6 +271,14 @@ function person(D) {
       draws.push(['stone', R0(X + 0.6), R0(fy - 25.4)]);
       break;
     }
+    case 'crystal': {   // a black staff whose claw holds a violet crystal
+      const X = front.x + 0.8, top = fy - 22;
+      P.cap(X, ankleY + 2, X, top + 5, 1, 1.1, ramp('#140e14', '#332632', '#5e4a5a'));
+      for (const s of [-1, 1]) { P.cap(X, top + 5, X + s * 2.8, top + 1.5, 1, 0.8, IRON); P.cap(X + s * 2.8, top + 1.5, X + s * 2, top - 2.5, 0.8, 0.5, IRON); }
+      P.poly([[X - 2, top], [X, top - 6], [X + 2, top], [X, top + 4]], ramp('#4a1a8a', '#9a4af0', '#e0b8ff'), { metal: true });
+      draws.push(['crystal', R0(X), R0(top - 1)]);
+      break;
+    }
     case 'pole':   // a long punt pole, wet at the foot
       P.cap(front.x + 0.4, G - 1, front.x + 0.4, shY - 18, 0.9, 0.9, ramp('#4a3420', '#7a5a38', '#a8845a'));
       for (let y = G - 8; y < G - 1; y++) if (P.get(R0(front.x + 0.4), y)) P.px(R0(front.x + 0.4), y, '#3a4a50');
@@ -346,7 +359,12 @@ function person(D) {
   // Beards
   if (D.beard) {
     const B = D.beard.R;
-    if (D.beard.style === 'full') {
+    if (D.beard.style === 'long') {   // down over the chest to a point
+      P.poly([[hx - rx * 0.8, ey + 3], [hx + rx * 0.8, ey + 3], [hx + rx * 0.55, headY + ry + 5], [hx, headY + ry + 11], [hx - rx * 0.55, headY + ry + 5]], B, { bright: 0.05 });
+      for (let y = ey + 5; y < headY + ry + 8; y++) if (P.get(hx, R0(y)) && y % 3 < 2) P.px(hx, R0(y), B[2]);
+      for (let x = hx - 3; x <= hx + 2; x++) P.px(x, ey + 3, B[4]);
+      P.px(hx - 1, ey + 4, B[1]); P.px(hx, ey + 4, B[1]);
+    } else if (D.beard.style === 'full') {
       P.ell(hx, headY + ry * 0.6, rx * 0.85, ry * 0.68, B, { clip: (x, y) => y > ey + 2, bright: 0.04 });
       for (let x = hx - 2; x <= hx + 1; x++) P.px(x, ey + 3, B[3]);   // moustache
       P.px(hx - 1, ey + 4, B[1]); P.px(hx, ey + 4, B[1]);
@@ -374,6 +392,8 @@ function person(D) {
 
   // Hats
   if (D.hat) hat(P, D.hat, hx, headY, rx, ry, ey, e1, e2);
+
+  if (D.eyes) for (const e of [e1, e2]) { P.px(e, ey, D.eyes); P.px(e, ey + 1, D.eyes); }   // eyes that glow
 
   return { P, draws, eyes: hooded ? null : { e1, e2, ey, skin: S[3] } };
 }
@@ -431,6 +451,15 @@ function hat(P, H, hx, headY, rx, ry, ey, e1, e2) {
       P.ell(hx, top, rx - 0.7, 1.1, R, { bright: 0.15 });
       P.ell(hx, by, rx + 2.6, 1.3, R);
       for (let x = 0; x < 40; x++) for (const y of [R0(by - 2), R0(by - 3)]) if (P.get(x, y) && R.includes(P.get(x, y))) P.px(x, y, y === R0(by - 2) ? H.band : mix(H.band, '#000000', 0.25));
+      break;
+    }
+    case 'wizard': {   // a tall pointed hat, its tip bent over, with a wide brim shading the eyes
+      const by = headY - ry * 0.42, top = headY - ry - 13;
+      P.poly([[hx - rx - 0.4, by], [hx + rx + 0.4, by], [hx + 2.6, top + 5], [hx + 1.6, top], [hx - 1.4, top + 4]], R);
+      P.cap(hx + 0.8, top + 2, hx + 5.4, top + 1.4, 1.7, 0.5, R, { bright: 0.1 });
+      P.ell(hx, by, rx + 5, 1.9, R, { bright: 0.12 });
+      for (let x = 0; x < CW; x++) for (const y of [R0(by - 2), R0(by - 3)]) if (P.get(x, y) && R.includes(P.get(x, y))) P.px(x, y, y === R0(by - 2) ? mix(H.band, '#000000', 0.3) : H.band);
+      P.px(hx - 1, R0(by - 3), '#ffe88a'); P.px(hx, R0(by - 3), '#ffd84a'); P.px(hx - 1, R0(by - 2), '#c8a02a'); P.px(hx, R0(by - 2), '#c8a02a');   // the buckle
       break;
     }
     case 'feather':
@@ -499,6 +528,10 @@ function build(o, D) {
           const p = (Math.sin(now / 500) + 1) / 2;
           ctx.fillStyle = `rgba(160,255,200,${0.25 + p * 0.5})`; ctx.fillRect(wx - 0.5, wy - 0.5, 1.5, 1.5);
           if (p > 0.8) { ctx.fillStyle = '#eafff2'; ctx.fillRect(wx, wy, 0.5, 0.5); }
+        } else if (kind === 'crystal') {   // violet light swelling in the staff
+          const p = (Math.sin(now / 420) + 1) / 2;
+          ctx.fillStyle = `rgba(170,90,255,${0.12 + p * 0.14})`; ctx.beginPath(); ctx.arc(wx, wy, 4 + p * 1.5, 0, Math.PI * 2); ctx.fill();
+          ctx.fillStyle = `rgba(245,225,255,${0.4 + p * 0.6})`; ctx.fillRect(wx, wy - 0.5, 0.5, 1);
         } else if (kind === 'flame') {   // the lantern flame flickers
           const f = Math.sin(now / 70) + Math.sin(now / 43);
           ctx.fillStyle = f > 0.6 ? '#fff4c0' : f > -0.6 ? '#ffd060' : '#ff9a30';

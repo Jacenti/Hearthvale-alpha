@@ -1,0 +1,40 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>Altars, laboratory and wyrm preview</title>
+<style>body{background:#1b1612;color:#eee;font:13px sans-serif;margin:8px}#g{display:flex;flex-wrap:wrap;gap:8px}figure{margin:0;text-align:center}canvas{image-rendering:pixelated}</style></head>
+<body><div id="g"></div>
+<script type="module">
+import { makeAltar, makeLab, makeWyrmling } from '/art-altars.js';
+import { makeFolk } from '/art-folk.js';
+import { heroSprite } from '/hero.js';
+import { itemIcon } from '/icons.js';
+const z = +(new URLSearchParams(location.search).get('z') || 4);
+const GROUND = { grass: '#468a32', dirt: '#78624a', sand: '#d8c88a', snow: '#cad8e8', ash: '#4a3c36', plaza: '#b0a48c' };
+const lab = (busy) => Object.assign(makeLab({ x: 1, y: 3, w: 3 }), { busy });
+const list = [
+  ...[['verdant', 'grass'], ['stone', 'dirt'], ['tide', 'sand'], ['frost', 'snow'], ['ember', 'ash']].map(([type, g]) => [type + ' altar', g, 56, [makeAltar({ type, x: 1, y: 3 })], 4]),
+  ['laboratory', 'grass', 80, [lab(false)], 0], ['laboratory at work', 'grass', 80, [lab(true)], 0],
+  ['Magus Corvane and his wyrm', 'plaza', 72, [makeFolk({ name: 'Magus Corvane', look: 1, x: 1, y: 3 }), makeWyrmling({ x: 2, y: 3 })], 4],
+];
+const g = document.getElementById('g');
+const figure = (label, ...els) => { const f = document.createElement('figure'), cap = document.createElement('figcaption'); cap.textContent = label; f.append(...els, cap); g.append(f); };
+for (const [label, ground, w, things, ox] of list) {
+  const c = document.createElement('canvas'), h = 72; c.width = w * z; c.height = h * z;
+  const x = c.getContext('2d'); x.imageSmoothingEnabled = false;
+  const draw = (now) => {
+    x.setTransform(z, 0, 0, z, 0, 0); x.fillStyle = GROUND[ground]; x.fillRect(0, 0, w, h);
+    for (const s of things) { x.drawImage(s.img, s.x + ox, s.y, s.img.width / 2, s.img.height / 2); s.anim(x, s.x + ox, s.y, now); }
+    requestAnimationFrame(draw);
+  };
+  requestAnimationFrame(draw);
+  figure(label, c);
+}
+// Dyes: made armour takes them, unique drops keep their own colours
+for (const [head, dye] of [['copper_helmet', null], ['copper_helmet', 'dye_crimson'], ['hunter_hood', 'dye_forest'], ['ember_helmet', 'dye_frost'], ['rimecrest_helm', 'dye_crimson'], ['wyrmscale_helm', 'dye_forest'], ['overlord_crown', 'dye_saffron']]) {
+  const s = heroSprite(0, 0, { head, body: 'copper_platebody', legs: 'copper_platelegs' }, dye), c = document.createElement('canvas');
+  c.width = s.width * 3; c.height = s.height * 3;
+  const x = c.getContext('2d'); x.imageSmoothingEnabled = false; x.drawImage(s, 0, 0, c.width, c.height);
+  figure(`${head} ${dye || 'undyed'}`, c);
+}
+const i = document.createElement('img'); i.src = itemIcon('summon_reagent'); i.style.cssText = 'width:96px;image-rendering:pixelated';
+figure('summoning reagent', i);
+</script></body></html>

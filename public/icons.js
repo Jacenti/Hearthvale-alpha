@@ -806,6 +806,14 @@ const ICONS = {
     p.paint(poly([out[5], out[6], out[0], c]), R.essence, flat(2), { edge: false });
     for (const [x, y] of [[11, 9], [11, 11], [10, 10], [12, 10]]) p.dot(x, y, '#ffffff');
   },
+  summon_reagent(p) {   // a corked flask of violet powder, sparking
+    const body = or(ell(16, 20, 9.5, 8.5), poly([[13, 6], [19, 6], [19.5, 14], [12.5, 14]]));
+    p.paint(body, R.ice, sphere(13, 16, 13, 13));
+    p.paint(and(ell(16, 20, 8, 7.2), poly([[6, 18], [12, 17], [18, 19], [26, 17], [26, 30], [6, 30]])), ['#2e0e5a', '#5a22a0', '#8e44dc', '#c084ff', '#f0d8ff'], sphere(14, 19, 9, 9), { edge: false });
+    p.paint(poly([[12.5, 2.5], [19.5, 2.5], [19, 7], [13, 7]]), R.cork, bevel(2));
+    for (const [x, y] of [[12, 22], [18, 24], [21, 20], [15, 19]]) p.dot(x, y, '#ffe8ff');
+    p.dot(10, 16, '#ffffff').dot(10, 17, '#ffffff').dot(11, 15, '#ffffff');
+  },
   slime_gel(p) {
     const m = or(ell(16, 20, 10, 8), poly([[12, 15], [16, 3], [20, 15]]));
     p.paint(m, R.gel, sphere(14.5, 17, 11, 11, 0.3));

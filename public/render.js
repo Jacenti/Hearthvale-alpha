@@ -8,6 +8,7 @@ import { SLIME_ELEMENTS, SLIME_TIERS } from '/shared/creatures.js';   // the Gel
 import * as HOUSES from '/art-houses.js';   // buildings and town furniture
 import * as NODES from '/art-nodes.js';     // trees, rocks, glowcaps, fishing spots
 import * as FOLK from '/art-folk.js';       // townsfolk and Elder Maren
+import { makeAltar, makeLab, makeWyrmling } from '/art-altars.js';   // rune altars, the summoning laboratory, Corvane's frost wyrm
 import { makeDeco } from '/art-deco.js';    // decorations that flesh out each area
 export const drawSpot = NODES.drawSpot;      // (ctx, spot, sx, sy, now): draws a fishing spot
 
@@ -1032,32 +1033,6 @@ function makeChest(o) {
 }
 
 // The mouth of the deeper tunnels: a dark arch in the rock with a timber frame.
-// Rune colours: dark to bright, used for altars and rune icons.
-const RUNE_COLS = {
-  verdant: ['#1a4a1a', '#2e7a2a', '#5ab040', '#a8e878'], leaf_rune: ['#1a4a1a', '#2e7a2a', '#5ab040', '#a8e878'],
-  stone: ['#4a3420', '#7a5a34', '#b08850', '#e8c88a'], earth_rune: ['#4a3420', '#7a5a34', '#b08850', '#e8c88a'],
-  frost: ['#1a3a6a', '#3a6ab0', '#78b0e8', '#d0ecff'], frost_rune: ['#1a3a6a', '#3a6ab0', '#78b0e8', '#d0ecff'],
-  tide: ['#0e3a5a', '#1a6a9a', '#3aa0d8', '#a8e4ff'], ember: ['#5a1a08', '#a03a10', '#f07a20', '#ffd080'],
-  summon: ['#0e4a44', '#1a7a6a', '#3ac0a8', '#b0fff0'],
-};
-// An altar: a squat standing stone with a glowing rune carved in its face.
-function makeAltar(o) {
-  const c = canvas(24, 32), ctx = c.getContext('2d');
-  const cx = 12, by = 28, col = RUNE_COLS[o.type] || RUNE_COLS.stone;
-  shadow(ctx, cx + 2, by, 10, 3);
-  for (let y = by - 4; y <= by; y++) for (let x = -9; x <= 9; x++) px(ctx, cx + x, y, ROCK[x < -5 ? 4 : x > 5 ? 1 : 2]);
-  for (let y = by - 22; y < by - 4; y++) for (let x = -6; x <= 6; x++) {
-    if (y === by - 22 && Math.abs(x) > 4) continue;
-    const v = (x < -3 ? 4 : x > 3 ? 1 : 3) + (rnd(x * 5 + y * 3) > 0.85 ? -1 : 0);
-    px(ctx, cx + x, y, ROCK[Math.max(0, v)]);
-  }
-  // The rune: a diamond with a cross, bright in the middle
-  for (const [x, y, k] of [[0, -18, 3], [-1, -17, 2], [1, -17, 2], [-2, -16, 2], [2, -16, 2], [0, -16, 3], [-1, -15, 2], [1, -15, 2],
-    [0, -14, 3], [0, -13, 2], [0, -12, 1], [-1, -11, 1], [1, -11, 1]]) px(ctx, cx + x, by + y, col[k]);
-  return { img: c, x: o.x * TILE + 8 - cx, y: o.y * TILE + 14 - by, sortY: o.y * TILE + 14,
-    light: { x: o.x * TILE + 8, y: o.y * TILE - 2, r: 22, col: col[2] } };
-}
-
 function makeCave(o) {
   const w = o.w * TILE, h = o.h * TILE + 6;
   const c = canvas(w + 8, h), ctx = c.getContext('2d');
@@ -1305,8 +1280,9 @@ export function buildScene(map) {
     } else if (o.kind === 'bench') {
       out.push((HOUSES.makeBench || makeBench)(o));
     } else if (o.kind === 'altar' || o.kind === 'obelisk') {
-      const s = makeAltar(o.kind === 'obelisk' ? { ...o, type: 'summon' } : o);
-      out.push(s);
+      out.push(o.kind === 'obelisk' ? makeLab(o) : makeAltar(o));
+    } else if (o.kind === 'frostwyrm') {
+      out.push(makeWyrmling(o));
     } else if (o.kind === 'folk') {
       out.push((FOLK.makeFolk || makeFolk)(o));
     } else if (o.kind === 'stall') {
