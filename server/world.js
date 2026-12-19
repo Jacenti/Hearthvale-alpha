@@ -4,7 +4,7 @@ import { Market } from './market.js';
 import * as wyrm from './wyrm.js';   // stage 7: Embers of the Wyrm and the Cinder Wyrm
 import { buildMap, findPath, pathToObject, pathBeside, objectAt, isNextTo, walkable, exitAt, ZONES, W, H } from '../shared/map.js';
 import {
-  ITEMS, SKILL_NAME, BAG_SLOTS, stackOf, levelFor, emptyBag, roomFor, moveSlot, addItem, removeItem, countItem, hasTool,
+  ITEMS, SKILL_NAME, BAG_SLOTS, stackOf, levelFor, emptyBag, roomFor, moveSlot, swapBank, BIND_STACK, addItem, removeItem, countItem, hasTool,
   bestTool, toolsOf, notedOf, unnote, TIER_BONUS, ROLL_TICKS, gatherChance, TREES, FISH, FISH_SPOT, ROCKS, COOK_TICKS, COOKING, burnChance,
   MAKE_TICKS, RECIPES, GEAR_SLOTS, QUEST_FRESH, freshDone, MAX_LEVEL,
   ATTACK_TICKS, REGEN_TICKS, maxHpFor, FOOD, gearStats, maxHitFor, hitChance, XP_PER_DAMAGE, SPEC_PER_HIT,
@@ -75,6 +75,7 @@ function loadData(raw) {
   if (d.bank && typeof d.bank === 'object') {
     for (const [id, n] of Object.entries(d.bank)) if (ITEMS[id] && okInt(n, 1, 1e12)) bank[id] = n;
   }
+  const bankOrder = Array.isArray(d.bankOrder) ? [...new Set(d.bankOrder)].filter((id) => typeof id === 'string' && Object.hasOwn(ITEMS, id)) : [];
   const xp = {};
   if (d.xp && typeof d.xp === 'object') {
     for (const [s, n] of Object.entries(d.xp)) if (SKILL_NAME[s] && okInt(n, 0, 1e9)) xp[s] = n;
@@ -90,7 +91,7 @@ function loadData(raw) {
   const b = d.bless;
   const bless = b && GODS[b.god] && okInt(b.tier, 1, 4) && Number.isFinite(b.until) && b.until > Date.now()
     ? { god: b.god, tier: b.tier, until: Math.min(b.until, Date.now() + BLESS_MAX * 1000) } : null;
-  return { bag, bank, xp, gear, quests, zone, hp, bless, hearth: board.loadHearth(d.hearth), beasts: creatures.beastsOf(d.beasts), staff: creatures.staffUpsOf(d.staff) };
+  return { bag, bank, bankOrder, xp, gear, quests, zone, hp, bless, hearth: board.loadHearth(d.hearth), beasts: creatures.beastsOf(d.beasts), staff: creatures.staffUpsOf(d.staff) };
 }
 
 export class World {
@@ -220,6 +221,13 @@ export class World {
         if (!p.bank[m.id]) delete p.bank[m.id];
         p.dirty = true;
         this.sendBag(p);
+        this.sendBank(p);
+        break;
+      }
+      case 'bankSwap': {   // drag and drop in the bank: two items swap places
+        if (!p.banking) return;
+        const order = swapBank(p.bank, p.bankOrder, m.a, m.b);
+        if (order) { p.bankOrder = order; p.dirty = true; }
         this.sendBank(p);
         break;
       }
@@ -412,7 +420,7 @@ export class World {
     if (old && old.player) {
       const op = old.player;
       x = op.x; y = op.y;
-      data = { bag: op.bag, bank: op.bank, xp: op.xp, gear: op.gear, quests: op.quests, zone: op.zone, hp: op.hp, bless: op.bless, hearth: op.hearth, beasts: op.beasts, staff: op.staff };
+      data = { bag: op.bag, bank: op.bank, bankOrder: op.bankOrder, xp: op.xp, gear: op.gear, quests: op.quests, zone: op.zone, hp: op.hp, bless: op.bless, hearth: op.hearth, beasts: op.beasts, staff: op.staff };
       send(old.ws, { t: 'kicked', msg: 'You logged in from somewhere else.' });
       this.disconnect(old);
       old.ws.close();
@@ -612,20 +620,27 @@ export class World {
     }
   }
 
-  // Runecrafting: all the essence in the bag becomes runes in one go.
+  // Runecrafting: one stack of essence becomes runes each tick, until it runs out or you walk away.
   bindRunes(p, o) {
     const a = ALTARS[o.type];
     if (!a) return this.say(p, o, 'Nothing happens.');
     const lvl = this.level(p, 'runecrafting');
     if (lvl < a.level) return this.game(p, `You need Runecrafting level ${a.level} to use the ${a.name}.`);
-    const n = countItem(p.bag, 'rune_essence');
-    if (!n) return this.game(p, `The ${a.name} hums softly. Bring rune essence from Copperdeep to bind it.`);
-    removeItem(p.bag, 'rune_essence', n);
-    addItem(p.bag, a.rune, n);   // runes stack without limit, and the essence just freed a slot
-    p.dirty = true;
-    this.sendBag(p);
-    this.game(p, `You bind ${n} rune essence into ${n} ${ITEMS[a.rune].name.toLowerCase()}s.`);
-    this.giveXp(p, 'runecrafting', a.xp * n);
+    if (!countItem(p.bag, 'rune_essence')) return this.game(p, `The ${a.name} hums softly. Bring rune essence from Copperdeep to bind it.`);
+    this.startDoing(p, 'bind', o, 1, { made: 0 });
+    this.bindStep(p);
+  }
+  bindStep(p) {
+    const d = p.doing, a = ALTARS[d.obj.type];
+    const n = removeItem(p.bag, 'rune_essence', BIND_STACK);
+    if (n) {
+      addItem(p.bag, a.rune, n);   // runes stack without limit, and a whole stack of essence just freed a slot
+      d.made += n;
+      p.dirty = true;
+      this.sendBag(p);
+      this.giveXp(p, 'runecrafting', a.xp * n);
+    }
+    if (!countItem(p.bag, 'rune_essence')) this.stopDoing(p);
   }
 
   // ---------- skills ----------
@@ -665,7 +680,9 @@ export class World {
 
   stopDoing(p, msg) {
     if (!p.doing) return;
+    const d = p.doing;
     p.doing = null;
+    if (d.type === 'bind' && d.made) this.game(p, `You bind ${d.made} rune essence into ${d.made} ${lower(ITEMS[ALTARS[d.obj.type].rune].name)}s.`);   // one line for the lot
     if (msg) this.game(p, msg);
     this.broadcastZone(p.zone, { t: 'doing', id: p.id, a: null });
   }
@@ -677,6 +694,10 @@ export class World {
       if (this.thieve(p, d.obj, true) === 'stop') return this.stopDoing(p);
       if (p.doing) p.doing.next = Math.max(this.tickNo + 3, p.stunUntil || 0, p.nextThieve || 0);
       return;
+    }
+    if (d.type === 'bind') {
+      d.next = this.tickNo + 1;
+      return this.bindStep(p);
     }
     if (d.type === 'chop' || d.type === 'fish' || d.type === 'mine') this.gatherStep(p);
     else if (d.type === 'cook') this.cookStep(p);
@@ -1708,7 +1729,7 @@ export class World {
   say(p, o, text) { send(p.ws, { t: 'say', name: o.name, text, x: o.x, y: o.y }); }
   game(p, text) { send(p.ws, { t: 'game', text }); }
   sendBag(p) { send(p.ws, { t: 'bag', bag: p.bag }); }
-  sendBank(p) { if (p.banking) send(p.ws, { t: 'bank', bank: p.bank }); }
+  sendBank(p) { if (p.banking) send(p.ws, { t: 'bank', bank: p.bank, order: p.bankOrder }); }
   sendQuests(p) { send(p.ws, { t: 'quests', quests: p.quests }); }
 
   broadcast(msg, except) {
@@ -1728,7 +1749,7 @@ export class World {
   save(p) {
     if (this.closed) return;   // already saved everyone on shutdown, and the database is closed
     try {
-      this.db.save(p.acct, p.x, p.y, { bag: p.bag, bank: p.bank, xp: p.xp, gear: p.gear, quests: p.quests, zone: deeps.baseZone(p.zone), hp: p.hp, spell: p.spell || null, bless: p.bless || null, hearth: p.hearth, beasts: p.beasts, staff: p.staff });
+      this.db.save(p.acct, p.x, p.y, { bag: p.bag, bank: p.bank, bankOrder: p.bankOrder, xp: p.xp, gear: p.gear, quests: p.quests, zone: deeps.baseZone(p.zone), hp: p.hp, spell: p.spell || null, bless: p.bless || null, hearth: p.hearth, beasts: p.beasts, staff: p.staff });
       p.dirty = false;
     } catch (e) {
       console.error('save failed:', e);

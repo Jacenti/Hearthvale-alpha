@@ -250,6 +250,24 @@ export function moveSlot(bag, a, b) {
   return true;
 }
 
+// The bank's items in the order its owner arranged them. Anything not in `order` follows, in the usual
+// order of ITEMS. An item that is taken out completely keeps its place in `order` for when it comes back.
+const ITEM_POS = new Map();
+export function bankIds(bank, order = []) {
+  if (!ITEM_POS.size) Object.keys(ITEMS).forEach((id, i) => ITEM_POS.set(id, i));
+  const placed = new Set(order);
+  return [...order.filter((id) => Object.hasOwn(bank, id)),
+    ...Object.keys(bank).filter((id) => !placed.has(id)).sort((a, b) => ITEM_POS.get(a) - ITEM_POS.get(b))];
+}
+// Swaps two bank items: returns the new order, or null if either isn't in the bank
+export function swapBank(bank, order, a, b) {
+  if (a === b || typeof a !== 'string' || typeof b !== 'string' || !Object.hasOwn(bank, a) || !Object.hasOwn(bank, b)) return null;
+  const out = [...order, ...bankIds(bank, order).filter((id) => !order.includes(id))];
+  const i = out.indexOf(a), j = out.indexOf(b);
+  out[i] = b; out[j] = a;
+  return out;
+}
+
 export function countItem(bag, id) {
   let n = 0;
   for (const s of bag) if (s && s.id === id) n += s.n;
@@ -375,6 +393,7 @@ export const GEAR_SLOTS = ['head', 'body', 'legs', 'cape', 'weapon'];
 // ---------- runecrafting ----------
 // Using an altar binds every rune essence in the bag into that altar's runes at once.
 // xp is per essence. Runes stack without limit.
+export const BIND_STACK = 50;   // runecrafting: essence bound per game tick
 export const ALTARS = {
   verdant: { name: 'Verdant altar', level: 1,  xp: 5,  rune: 'leaf_rune' },
   stone:   { name: 'Stone altar',   level: 10, xp: 8,  rune: 'earth_rune' },

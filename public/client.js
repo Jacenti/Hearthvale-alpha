@@ -7,7 +7,7 @@ import { ITEMS, SKILLS, SKILL_NAME, levelFor, XP_TABLE, MAX_LEVEL, BAG_SLOTS, QU
 import { QUEST_WYRM } from '/shared/game.js';   // stage 7: Embers of the Wyrm
 import { COSMETICS, MASTERY_TITLES, masteryStars, MASTERY_STAR_XP, titleName, gearStats } from '/shared/game.js';
 import { combatLevel, ignoresYou, calmIn } from '/shared/game.js';
-import { moveSlot, dyeable, stackOf, MAKE_CATS, recipeCategory, TOOL_SKILL, TIER_BONUS, notedOf, RARITY, RARITY_NAMES } from '/shared/game.js';   // anvil and bench categories; wearable tools   // combat level and the aggro check   // stage 8; gearStats for inspecting players
+import { moveSlot, bankIds, swapBank, dyeable, stackOf, MAKE_CATS, recipeCategory, TOOL_SKILL, TIER_BONUS, notedOf, RARITY, RARITY_NAMES } from '/shared/game.js';   // anvil and bench categories; wearable tools   // combat level and the aggro check   // stage 8; gearStats for inspecting players
 import * as R from '/render.js';   // stage 8: followerSprite (newer drawing helpers are looked up when present)
 import { openMaker, closeMaker } from '/maker.js';   // the hero maker and the looking glass
 import * as HELD from '/held.js';
@@ -76,6 +76,7 @@ const npcBubbles = [];     // speech from bankers and other townsfolk
 let bag = emptyBag();
 let xp = {};
 let quests = {};
+let bankOrder = [];        // how you have arranged the vault
 let bank = null;           // the open vault's contents, or null when closed
 const downTrees = new Set(); // felled trees and emptied rocks, as "zone:x,y"
 const floaters = [];       // rising "+6 Woodcutting" text
@@ -304,7 +305,7 @@ function onMessage(m) {
       if (market) renderMarket();
       break;
     case 'bank':
-      bank = m.bank;
+      bank = m.bank; bankOrder = m.order || [];
       renderBank();
       break;
     case 'bankClose':
@@ -810,60 +811,91 @@ for (let i = 0; i < BAG_SLOTS; i++) {
   $('inv').append(d);
   slots.push(d);
 }
-// Drag a bag item onto another slot to swap the two (or top up a stack of the same thing). A press that
+// Drag an item onto another to swap the two, in the bag (where it also tops up a stack of the same thing) or
+// in the bank. A press that
 // moves less than DRAG_PX is still a click, so eating, wearing and selling work as before.
 const DRAG_PX = { mouse: 5, pen: 8, touch: 14 };   // touch: past the 12 px that calls off a long press
-let drag = null;   // { i, id, pid, x, y, far, ghost, over }
+let drag = null;   // { src, i, id, pid, x, y, far, ghost, over }
+const BAG_DRAG = {
+  cells: () => slots,
+  id: (i) => bag[i]?.id,
+  drop(i, to) {
+    send({ t: 'moveSlot', a: i, b: to });
+    moveSlot(bag, i, to);   // show it at once; the server's bag follows
+    if (marketPick) marketPick.slot = marketPick.slot === i ? to : marketPick.slot === to ? i : marketPick.slot;
+    renderBag();
+  },
+};
+const BANK_DRAG = {
+  cells: () => [...$('bank-items').children],
+  id: (i) => (bank ? bankIds(bank, bankOrder)[i] : undefined),
+  drop(i, to) {
+    const a = this.id(i), b = this.id(to);
+    send({ t: 'bankSwap', a, b });
+    bankOrder = swapBank(bank, bankOrder, a, b) || bankOrder;
+    renderBank();
+  },
+};
 let dragEnd = 0;   // when the last drag ended: the click the browser sends after it is ignored
-function startDrag(e, i) {
-  if (e.button !== 0 || !e.isPrimary || !bag[i]) return;
+function startDrag(e, i, src = BAG_DRAG) {
+  if (e.button !== 0 || !e.isPrimary || !src.id(i)) return;
   endDrag();
-  drag = { i, id: bag[i].id, pid: e.pointerId, x: e.clientX, y: e.clientY, far: DRAG_PX[e.pointerType] || 5, ghost: null, over: -1 };
+  drag = { src, i, id: src.id(i), pid: e.pointerId, x: e.clientX, y: e.clientY, far: DRAG_PX[e.pointerType] || 5, ghost: null, over: -1 };
 }
 function endDrag() {
   if (!drag) return;
   if (drag.ghost) {
     drag.ghost.remove(); dragEnd = performance.now();
-    for (const d of slots) d.classList.remove('lifted', 'drop');
+    for (const d of drag.src.cells()) d.classList.remove('lifted', 'drop');
     document.body.classList.remove('dragging');
   }
   drag = null;
 }
-function slotAt(x, y) { return slots.indexOf(document.elementFromPoint(x, y)?.closest?.('.slot')); }
+function slotAt(x, y) { return drag.src.cells().indexOf(document.elementFromPoint(x, y)?.closest?.('.slot')); }
+// Holding an item near the top or bottom of a long bank scrolls it
+function dragScroll() {
+  if (!drag?.ghost || drag.src !== BANK_DRAG) return;
+  const g = $('bank-items'), r = g.getBoundingClientRect(), { mx, my } = drag;
+  if (mx > r.left && mx < r.right) {
+    if (my < r.top + 22 && my > r.top - 30) g.scrollTop -= 5;
+    else if (my > r.bottom - 22 && my < r.bottom + 30) g.scrollTop += 5;
+  }
+  requestAnimationFrame(dragScroll);
+}
 document.addEventListener('pointermove', (e) => {
   if (!drag || e.pointerId !== drag.pid) return;
   if (!drag.ghost) {
     if (Math.hypot(e.clientX - drag.x, e.clientY - drag.y) < drag.far) return;
-    if (!menu.hidden || bag[drag.i]?.id !== drag.id) { drag = null; return; }   // a long press opened the menu, or the item is gone
+    if (!menu.hidden || drag.src.id(drag.i) !== drag.id) { drag = null; return; }   // a long press opened the menu, or the item is gone
     const g = drag.ghost = document.createElement('img');
     g.className = 'dragghost'; g.src = itemIcon(drag.id); g.alt = '';
     document.body.append(g);
     document.body.classList.add('dragging');
-    slots[drag.i].classList.add('lifted');
+    drag.src.cells()[drag.i].classList.add('lifted');
     hideTip();
+    requestAnimationFrame(dragScroll);
   }
+  drag.mx = e.clientX; drag.my = e.clientY;
   drag.ghost.style.transform = `translate(${e.clientX - 20}px, ${e.clientY - 20}px)`;
   const over = slotAt(e.clientX, e.clientY);
   if (over !== drag.over) {
-    slots[drag.over]?.classList.remove('drop');
-    if (over !== drag.i) slots[over]?.classList.add('drop');
+    const cells = drag.src.cells();
+    cells[drag.over]?.classList.remove('drop');
+    if (over !== drag.i) cells[over]?.classList.add('drop');
     drag.over = over;
   }
 });
 document.addEventListener('pointerup', (e) => {
   if (!drag || e.pointerId !== drag.pid) return;
-  const { i, id, ghost } = drag, to = ghost ? slotAt(e.clientX, e.clientY) : -1;
+  const { src, i, id, ghost } = drag, to = ghost ? slotAt(e.clientX, e.clientY) : -1;
   endDrag();
-  if (to < 0 || to === i || bag[i]?.id !== id) return;
-  send({ t: 'moveSlot', a: i, b: to });
-  moveSlot(bag, i, to);   // show it at once; the server's bag follows
-  if (marketPick) marketPick.slot = marketPick.slot === i ? to : marketPick.slot === to ? i : marketPick.slot;
-  renderBag();
+  if (to < 0 || to === i || src.id(i) !== id) return;
+  src.drop(i, to);
 });
 document.addEventListener('pointercancel', (e) => { if (drag && e.pointerId === drag.pid) endDrag(); });
 document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && drag?.ghost) { endDrag(); e.stopPropagation(); } }, true);
 window.addEventListener('blur', endDrag);
-$('inv').addEventListener('click', (e) => { if (performance.now() - dragEnd < 80) { e.preventDefault(); e.stopPropagation(); } }, true);
+for (const box of ['inv', 'bank-items']) $(box).addEventListener('click', (e) => { if (performance.now() - dragEnd < 80) { e.preventDefault(); e.stopPropagation(); } }, true);
 // Worn gear: head, body, legs, weapon. Click to take off.
 const GEAR_LABEL = { head: 'Head', body: 'Body', legs: 'Legs', cape: 'Cape', weapon: 'Weapon', charm: 'Charm', axe: 'Axe', pick: 'Pick', rod: 'Rod' };
 const gearSlots = {};
@@ -986,18 +1018,19 @@ function closeMenu() { menu.hidden = true; }
 document.addEventListener('mousedown', (e) => { if (!menu.hidden && !menu.contains(e.target)) closeMenu(); });
 
 // Bank window
-const BANK_ORDER = Object.keys(ITEMS);
 function renderBank() {
   if (!bank) return;
   $('bankwin').hidden = false;
   const grid = $('bank-items');
+  const top = grid.scrollTop;
   grid.replaceChildren();
-  const ids = Object.keys(bank).sort((a, b) => BANK_ORDER.indexOf(a) - BANK_ORDER.indexOf(b));
-  for (const id of ids) {
+  const ids = bankIds(bank, bankOrder);
+  for (const [i, id] of ids.entries()) {
     const d = document.createElement('button');
     d.type = 'button'; d.className = 'slot full';
     const asNote = bankNotes && notedOf(id);
-    d.title = `${ITEMS[id].name} x${fmt(bank[id])} (click: take out ${asNote ? '5 as notes' : "a slot's worth"}, shift+click: take out all${asNote ? ' as notes' : ' that fit'})`;
+    d.title = `${ITEMS[id].name} x${fmt(bank[id])} (click: take out ${asNote ? '5 as notes' : "a slot's worth"}, shift+click: take out all${asNote ? ' as notes' : ' that fit'}, drag: swap places)`;
+    d.addEventListener('pointerdown', (e) => startDrag(e, i, BANK_DRAG));
     const img = document.createElement('img'); img.src = itemIcon(asNote || id); img.alt = ITEMS[id].name;
     const b = document.createElement('span'); b.textContent = bank[id] >= 1e5 ? Math.floor(bank[id] / 1000) + 'k' : String(bank[id]);
     d.append(img, b);
@@ -1019,6 +1052,9 @@ function renderBank() {
     });
     grid.append(d);
   }
+  // A bank too long for its window must still scroll by finger: there, start a drag sideways
+  grid.classList.toggle('scrolls', grid.scrollHeight > grid.clientHeight);
+  grid.scrollTop = top;
   $('bank-empty').hidden = ids.length > 0;
   renderBag();
   showTab('inv');

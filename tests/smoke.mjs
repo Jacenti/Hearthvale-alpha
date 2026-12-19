@@ -1225,6 +1225,89 @@ try {
     await s.close();
   });
 
+  await check('bank order: dragging swaps two items, it is saved, and an emptied item gets its place back', async () => {
+    const { bankIds, swapBank } = await import('../shared/game.js');
+    const ids = bankIds({ bread: 1, logs: 1, coins: 1 });
+    assert.deepEqual(bankIds({ coins: 1, bread: 1, logs: 1 }), ids, 'never arranged: the usual order');
+    const ord = swapBank({ bread: 1, logs: 1, coins: 1 }, [], ids[0], ids[2]);
+    assert.deepEqual(ord, [ids[2], ids[1], ids[0]]);
+    assert.equal(swapBank({ logs: 1 }, [], 'logs', 'bread'), null, 'only things in the bank');
+    let s = client();
+    await s.open();
+    s.send({ t: 'auth', mode: 'register', name: 'Vaulter', pass: 'test-pass-va' });
+    await s.wait((m) => m.t === 'welcome');
+    const have = { copper_sword: 1, coins: 50, bread: 2, slime_gel: 3 };
+    s.send({ t: 'testGive', items: have });
+    await s.wait((m) => m.t === 'bag' && count(m.bag, 'slime_gel') === 3);
+    s.send({ t: 'bankSwap', a: 'coins', b: 'bread' });   // the bank isn't open: ignored
+    s.send({ t: 'act', x: 21, y: 10 });
+    await s.wait((m) => m.t === 'bank', 15000);
+    s.inbox.length = 0;
+    s.send({ t: 'depAll' });
+    let m = await s.wait((x) => x.t === 'bank' && x.bank.coins);
+    assert.deepEqual(m.order, []);
+    const was = bankIds(m.bank, m.order), full = JSON.stringify(m.bank);
+    const swap = async (a, b) => { s.inbox.length = 0; s.send({ t: 'bankSwap', a, b }); m = await s.wait((x) => x.t === 'bank'); return bankIds(m.bank, m.order); };
+    const a = was[0], b = was.at(-1), want = [b, ...was.slice(1, -1), a];
+    assert.deepEqual(await swap(a, b), want, 'first and last swapped');
+    for (const [x, y] of [[a, a], [a, 'nonsense'], ['__proto__', a], [null, 3], [{}, a]]) assert.deepEqual(await swap(x, y), want, 'bad swaps do nothing');
+    assert.equal(JSON.stringify(m.bank), full, 'nothing lost or made');
+    s.inbox.length = 0;
+    s.send({ t: 'wd', id: b, all: true });
+    m = await s.wait((x) => x.t === 'bank' && !x.bank[b]);
+    assert.deepEqual(bankIds(m.bank, m.order), want.slice(1));
+    s.inbox.length = 0;
+    s.send({ t: 'depAll' });
+    m = await s.wait((x) => x.t === 'bank' && x.bank[b]);
+    assert.deepEqual(bankIds(m.bank, m.order), want, 'back in its old place');
+    await s.close();
+    s = client();
+    await s.open();
+    s.send({ t: 'auth', mode: 'login', name: 'Vaulter', pass: 'test-pass-va' });
+    await s.wait((x) => x.t === 'welcome');
+    s.send({ t: 'act', x: 21, y: 10 });
+    m = await s.wait((x) => x.t === 'bank', 15000);
+    assert.deepEqual(bankIds(m.bank, m.order), want, 'still arranged after logging back in');
+    await s.close();
+  });
+
+  await check('runecrafting binds one stack of 50 essence per tick, for two players at once, and stops when you walk away', async () => {
+    const altar = objIn('oakwild', (o) => o.kind === 'altar');
+    const two = [client(), client()];
+    await Promise.all(two.map(async (c, k) => {
+      await c.open();
+      c.send({ t: 'auth', mode: 'register', name: 'Binder' + k, pass: 'test-pass-b' + k });
+      await c.wait((m) => m.t === 'welcome');
+      c.send({ t: 'testGive', items: { rune_essence: 220 } });
+      await c.wait((m) => m.t === 'bag' && count(m.bag, 'rune_essence') === 220);
+      c.send({ t: 'testGo', zone: 'oakwild', x: altar.x + (k ? 1 : -1), y: altar.y + 1 });
+      await c.wait((m) => m.t === 'zone' && m.zone === 'oakwild');
+      c.send({ t: 'testHp', hp: 1000, calm: true });
+      c.inbox.length = 0;
+      const at = [];
+      c.ws.addEventListener('message', (e) => { if (JSON.parse(e.data).t === 'bag') at.push(Date.now()); });
+      c.send({ t: 'act', x: altar.x, y: altar.y });
+      const done = await c.wait((m) => m.t === 'game' && /You bind/.test(m.text), 10000);
+      assert.match(done.text, /You bind 220 rune essence into 220 leaf runes/);
+      const bags = c.inbox.filter((m) => m.t === 'bag').map((m) => [count(m.bag, 'rune_essence'), count(m.bag, 'leaf_rune')]);
+      assert.deepEqual(bags, [[170, 50], [120, 100], [70, 150], [20, 200], [0, 220]], 'fifty at a time');
+      assert.deepEqual(c.inbox.filter((m) => m.t === 'xp' && m.s === 'runecrafting').map((m) => m.gain), [250, 250, 250, 250, 100].map((n) => n * XP));
+      assert.ok(at.at(-1) - at[0] >= 3 * Number(process.env.GAME_TICK_MS || 100), 'spread over ticks: ' + (at.at(-1) - at[0]) + ' ms');
+      // Walking away part-way keeps the rest
+      c.inbox.length = 0;
+      c.send({ t: 'testGive', items: { rune_essence: 1000 } });
+      await c.wait((m) => m.t === 'bag' && count(m.bag, 'rune_essence') === 1000);
+      c.inbox.length = 0;
+      c.send({ t: 'act', x: altar.x, y: altar.y });
+      await c.wait((m) => m.t === 'bag' && count(m.bag, 'rune_essence') < 1000);
+      c.send({ t: 'move', x: altar.x + (k ? 1 : -1), y: altar.y + 5 });
+      const some = +(await c.wait((m) => m.t === 'game' && /You bind/.test(m.text), 5000)).text.match(/\d+/)[0];
+      assert.ok(some >= 50 && some < 1000 && some % 50 === 0, 'stopped early: ' + some);
+      assert.equal(count(c.bag, 'rune_essence'), 1000 - some);
+    }));
+    await Promise.all(two.map((c) => c.close()));
+  });
+
   await check('Magus Corvane: two players buy summoning reagents in the port, and no summon needs rune essence', async () => {
     const { RECIPES, SHOPS, VALUE, sellPrice } = await import('../shared/game.js');
     for (const [id, r] of Object.entries(RECIPES)) if (r.station === 'obelisk') {

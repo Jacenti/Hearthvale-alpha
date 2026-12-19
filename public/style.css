@@ -79,7 +79,8 @@ button, input { font: inherit; }
 .slot.full { cursor: pointer; }
 .slot.full:hover { background: #3a2e24; }
 /* Dragging a bag item to another slot */
-#inv .slot.full { touch-action: none; }
+#inv .slot.full, #bank-items .slot { touch-action: none; }
+#bank-items.scrolls .slot { touch-action: pan-y; }
 .slot.lifted img, .slot.lifted span { opacity: .3; }
 .slot.drop { background: #4a3a26; box-shadow: inset 0 0 0 2px var(--gold); }
 .dragghost { position: fixed; left: 0; top: 0; z-index: 1000; width: 40px; height: 40px; image-rendering: pixelated; pointer-events: none; filter: drop-shadow(0 4px 3px rgba(0, 0, 0, .6)); }
